@@ -56,6 +56,16 @@ export {
   type FloorPlanStyle,
 } from "./floor-plan-drawing";
 
+export type {
+  ElementClass,
+  ElementField,
+  ElementQuery,
+  ElementReference,
+  ElementRow,
+  ElementTable,
+  ElementTables,
+  ElementValue,
+} from "./element-table";
 export type { IfcPositioningIssue } from "./model-alignment";
 export type { ProjectFrameOptions } from "./project-frame";
 export type { MeasurementPoint } from "./measurement-picking";

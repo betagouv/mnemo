@@ -78,6 +78,7 @@ export async function readServerIfc(
       metadata.schema_version,
       0,
       metadata.entity_count,
+      metadata.length_unit_scale,
     ),
     georeference: fromServerGeoreferencing(metadata.georeferencing),
     lengthUnitScale: metadata.length_unit_scale,

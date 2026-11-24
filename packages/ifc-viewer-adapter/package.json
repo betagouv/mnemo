@@ -18,6 +18,7 @@
     "@ifc-lite/drawing-2d": "4.2.0",
     "@ifc-lite/geo": "0.2.0",
     "@ifc-lite/geometry": "7.8.1",
+    "@ifc-lite/lists": "3.3.1",
     "@ifc-lite/parser": "9.5.1",
     "@ifc-lite/query": "2.5.2",
     "@ifc-lite/renderer": "6.4.0",

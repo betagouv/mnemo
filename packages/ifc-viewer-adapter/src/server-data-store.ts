@@ -12,10 +12,18 @@ import {
 } from "@ifc-lite/parser";
 import type { DataModel, EntityMetadata } from "@ifc-lite/server-client";
 
-const serverEntities = new WeakMap<
-  IfcDataStore,
-  ReadonlyMap<number, EntityMetadata>
->();
+type ServerModel = {
+  entities: ReadonlyMap<number, EntityMetadata>;
+  materials: DataModel["materials"];
+  classifications: DataModel["classifications"];
+};
+const serverModels = new WeakMap<IfcDataStore, ServerModel>();
+
+/** The server links the sets of an IfcTypeObject with an edge of its own. */
+const propertyRelations = new Set([
+  "IFCRELDEFINESBYPROPERTIES",
+  "TYPEHASPROPERTYSETS",
+]);
 
 function quantityType(value: string): QuantityType {
   const normalized = value.replace(/^IfcQuantity/i, "").toLowerCase();
@@ -37,8 +45,13 @@ function quantityType(value: string): QuantityType {
   }
 }
 
+/** What the server knows of a model beyond the store, or undefined for a parsed file. */
+export function getServerModel(store: IfcDataStore) {
+  return serverModels.get(store);
+}
+
 export function getServerEntity(store: IfcDataStore, expressId: number) {
-  return serverEntities.get(store)?.get(expressId);
+  return getServerModel(store)?.entities.get(expressId);
 }
 
 /** Adapt IFC-Lite's decoded server model to the same store used by the BIM tree. */
@@ -47,6 +60,7 @@ export function createServerDataStore(
   schema: string,
   fileSize: number,
   totalEntityCount = data.entities.columns.count,
+  lengthUnitScale?: number,
 ): IfcDataStore {
   const version: IfcDataStore["schemaVersion"] =
     schema === "IFC2X3" || schema === "IFC4X3" || schema === "IFC5"
@@ -84,15 +98,17 @@ export function createServerDataStore(
     entityCount: totalEntityCount,
     entities,
   });
-  serverEntities.set(
-    store,
-    new Map(
+  store.lengthUnitScale = lengthUnitScale;
+  serverModels.set(store, {
+    entities: new Map(
       entities.map(({ expressId }) => [
         expressId,
         data.entities.get(expressId)!,
       ]),
     ),
-  );
+    materials: data.materials,
+    classifications: data.classifications,
+  });
   const psets = new Map<number, ReturnType<IfcDataStore["getProperties"]>>();
   const qsets = new Map<number, ReturnType<IfcDataStore["getQuantities"]>>();
   const relationships = new RelationshipGraphBuilder();
@@ -106,7 +122,7 @@ export function createServerDataStore(
         relation,
         rel.rel_id ?? 0,
       );
-    if (rel.rel_type.toUpperCase() !== "IFCRELDEFINESBYPROPERTIES") continue;
+    if (!propertyRelations.has(rel.rel_type.toUpperCase())) continue;
     const pset = data.propertySets.get(rel.relating_id);
     if (pset) {
       const sets = psets.get(rel.related_id) ?? [];

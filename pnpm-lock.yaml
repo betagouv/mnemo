@@ -296,6 +296,9 @@ importers:
       '@ifc-lite/geometry':
         specifier: 7.8.1
         version: 7.8.1(patch_hash=c8bdcf76d5c0e9134a6e1e351cd6274112b015b9e392698cdee37374676b82f3)
+      '@ifc-lite/lists':
+        specifier: 3.3.1
+        version: 3.3.1
       '@ifc-lite/parser':
         specifier: 9.5.1
         version: 9.5.1
@@ -1052,6 +1055,9 @@ packages:
   '@ifc-lite/bcf@5.0.1':
     resolution: {integrity: sha512-hdRopEJJr81VlKz6ZWcYUHxpsVEG+t0Thy6zEG5fmTxDhMC88zhm4NvRJJGY4kLVoHtwWoO+sy9i17OK3RuSBg==}
 
+  '@ifc-lite/codegen@1.20.0':
+    resolution: {integrity: sha512-kPKgWvOvfVg6tW6GRmPlogjKkxJSuLdAnzeCN5bjBRkJcIfbTzv6vKlWHsjqGLAmNnJqr+rSQlBm9ba9xzToBw==}
+
   '@ifc-lite/data@6.2.0':
     resolution: {integrity: sha512-tZYAnHCWdZlmKRBP+xIaT9cnorAJGk5m7meuKikGvqaR+UiQih+SbAmxYHidI4MiAjLANhHFMyzYbeEuRbA52g==}
 
@@ -1074,20 +1080,41 @@ packages:
   '@ifc-lite/geometry@7.8.1':
     resolution: {integrity: sha512-0zz2sDSXwEwvL6XnA/fn0hdR/JCRCDn7B8AX+Kmgx52KaCnRxw728K3ECdW+8PbiOfdVkAVZLHJ3PPaSoIiRMg==}
 
+  '@ifc-lite/ids@3.5.1':
+    resolution: {integrity: sha512-Pptnq2jWytqB5dwl6OyQAgn7V9VBKw4P5tg09mxpFtrDYnPWAs+LRlfYq56aDBTg0zKCDCdsYw8KBn+vs4f+XQ==}
+
   '@ifc-lite/ifcx@4.4.0':
     resolution: {integrity: sha512-0cjQld8BirZgHmII2vIUwoaaRaGN0/QOYWxWm5+hlk7Z4Fr3O7v5UQ1XLvKltz7yM8RzMxK6m18AGvh8VfRflQ==}
+
+  '@ifc-lite/ifcx@4.7.1':
+    resolution: {integrity: sha512-Y8qTn7CeY/6WXrfwGljFZOftieAyRROgdLmXuQB0ouBGq3LyMaGiSC9wYJ5ZzGiSYcLoAP5fhxmlVRRVy8RQ6A==}
+
+  '@ifc-lite/lists@3.3.1':
+    resolution: {integrity: sha512-vDmy09Tfb/AUbjXsKxMj0ANmBgklrTYbluzy0UEFb9fdcRNdsxaMI/zIYzRYA/qUgNbDK7rQ+GQnRGpah2pjJA==}
 
   '@ifc-lite/load-trace@0.3.0':
     resolution: {integrity: sha512-PJhQ/W13JeZaNubVIZeX7hqnSDbt7DKzB2P7NFR15vI22qmvTaL7dqAljcpBeAfEqI67C1kMrjyxuc8frHi15A==}
 
+  '@ifc-lite/load-trace@0.4.0':
+    resolution: {integrity: sha512-Y5THw7nMWTzpb/VwDgtYqg4VaR78fvd5qr6UurAEh+PkFgtH4C/KLHyMlRZ5lyrTMLC7X7VYyDhOeva6CO+K/A==}
+
   '@ifc-lite/mutations@3.2.0':
     resolution: {integrity: sha512-3wdkLGuFOTLZ38SvxEQ7rwr4jVe1rbha+eyHxW3fPCEWZjNMN6zNnpEwm6HmnKr8mvwRbd8G36qzcgVuqL/HNQ==}
+
+  '@ifc-lite/mutations@4.1.0':
+    resolution: {integrity: sha512-PQLXrAPiuveTLjGovee+WD2qIdbEoyCDTeLXBDmMmXMHZ6HF91i0C6DEKTGP8cDSYxSNrMxiRoVlS3WHjLGSyg==}
+
+  '@ifc-lite/parser@11.0.0':
+    resolution: {integrity: sha512-YBi+Kuq7jSvv6ECViBUCFDI3IvCs653TwLYNCeT1gFwGi6G3GzUeCBVcxY8IfDFqjH21xGBB30xDcSyxWuvtJQ==}
 
   '@ifc-lite/parser@9.5.1':
     resolution: {integrity: sha512-peyha2gQCbMqQUvI7eK/Fabq3WnCBj/UrkSY2paig83sCBFlPeZwPPa1fG1EvL8DceSIslKuonMJxx2oXXIV9w==}
 
   '@ifc-lite/pointcloud@0.12.0':
     resolution: {integrity: sha512-pLqypOtKzXEdcxlVX+45gro0oM25wZMYNiaXNB9JBMWonizq4m56S8LABdZac1y0hdu1PQ0SHvFIVma/kLxE6w==}
+
+  '@ifc-lite/pointcloud@0.16.0':
+    resolution: {integrity: sha512-fkOQ2YJWqbb71XHe2/hYeNNfQx6rzwlHn6323j9nCTpjqHcWPNCK5ZzVWRlKvS4cBFM0Lb/DPUoeUcoZXaoSVQ==}
 
   '@ifc-lite/query@2.5.2':
     resolution: {integrity: sha512-3bGMIb0nmjXGbH9n2AdRwBAHVItBAw7R1N2jFURZKiFGozKoew8vXYbJ6cf4HR/vbJcraDZHaVb8QQSFmXjg7A==}
@@ -1097,6 +1124,9 @@ packages:
 
   '@ifc-lite/renderer@6.4.0':
     resolution: {integrity: sha512-LyY0d2XOJ2WrsCNN/7VZsmWbmwiEO9tD4T8BI8v3947yU0prBL9QL+TS5arvBOmsvagk5TM4klP9TkAFMCSx2A==}
+
+  '@ifc-lite/rules@0.8.2':
+    resolution: {integrity: sha512-CzRDt3vhMe+fFUk2HDtjQN5KhSTxl/mBhEakl9SZbDuY55jxFBrjWBvacZCgIrpR8BJUUj9h83vd1/Hpn+BSnQ==}
 
   '@ifc-lite/server-client@4.0.1':
     resolution: {integrity: sha512-iT4i8gHvAucDuPsqqb+ce1o+WQ+AUnFwnYJwbo+WI2xq13uAVeYTq3bE1ix99ek2hSxfgcgOrXMKquo5SREEKg==}
@@ -1114,6 +1144,9 @@ packages:
 
   '@ifc-lite/wasm-lifecycle@0.2.0':
     resolution: {integrity: sha512-PEmr5+DfXMnjZLzeupQtiW2b7RcxjmpgLvE73lqnzeq+DUQg9dOrfkyatOQOoLW+1r3gMD3CaOFJBIB7N6L5Kg==}
+
+  '@ifc-lite/wasm-lifecycle@0.3.0':
+    resolution: {integrity: sha512-+ct/FwFMwdDqB/AU5xZ3xxqkpApBEcpzrltqF6PgNvUgf1mdNHqdhhByJ5/5lj73HaO9Tug/fUMeAFNp6XHu+g==}
 
   '@ifc-lite/wasm@https://github.com/boehm-e/ifc-lite/releases/download/wasm-v10.4.0-mnemo.1/ifc-lite-wasm-10.4.0-mnemo.1.tgz':
     resolution: {integrity: sha512-zm/f+FXIgHNgCawcejADzb9xdITjWPc3AfOeDCwiK1Rxrrf3XEbvDoRp+rv9XOosxqbr2nIPPGScW/rJbHCHlw==, tarball: https://github.com/boehm-e/ifc-lite/releases/download/wasm-v10.4.0-mnemo.1/ifc-lite-wasm-10.4.0-mnemo.1.tgz}
@@ -3227,6 +3260,10 @@ packages:
   '@workflow/serde@4.1.0':
     resolution: {integrity: sha512-pav4F2BoirECWR7Nf1TKt+2eETcBj7jj4cBefQ8VXQCA6NPkaKeLfj/zMgi+3zYV5ZIBT4GuUiphsj0/b9hPQQ==}
 
+  '@xmldom/xmldom@0.9.12':
+    resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
+    engines: {node: '>=14.6'}
+
   acorn-jsx@5.3.2:
     resolution: {integrity: sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==}
     peerDependencies:
@@ -3553,6 +3590,10 @@ packages:
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
+
+  commander@15.1.0:
+    resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
+    engines: {node: '>=22.12.0'}
 
   commander@4.1.1:
     resolution: {integrity: sha512-NOKm8xhkzAjzFx8B2v5OAHT+u5pRQc2UCa2Vq9jYL/31o2wi9mxBA7LIFs3sV5VSC49z6pEhfbMULvShKj26WA==}
@@ -6789,6 +6830,11 @@ snapshots:
       fflate: 0.8.3
       jszip: 3.10.2
 
+  '@ifc-lite/codegen@1.20.0':
+    dependencies:
+      '@ifc-lite/data': 7.0.0
+      commander: 15.1.0
+
   '@ifc-lite/data@6.2.0':
     dependencies:
       '@ifc-lite/encoding': 2.3.0
@@ -6821,6 +6867,15 @@ snapshots:
     optionalDependencies:
       '@tauri-apps/api': 2.12.4
 
+  '@ifc-lite/ids@3.5.1':
+    dependencies:
+      '@ifc-lite/codegen': 1.20.0
+      '@ifc-lite/data': 7.0.0
+      '@ifc-lite/encoding': 2.4.0
+      '@ifc-lite/parser': 11.0.0
+      '@ifc-lite/regex-guard': 0.3.0
+      '@xmldom/xmldom': 0.9.12
+
   '@ifc-lite/ifcx@4.4.0':
     dependencies:
       '@ifc-lite/data': 6.2.0
@@ -6828,13 +6883,47 @@ snapshots:
       '@ifc-lite/pointcloud': 0.12.0
       '@noble/hashes': 2.4.0
 
+  '@ifc-lite/ifcx@4.7.1':
+    dependencies:
+      '@ifc-lite/data': 7.0.0
+      '@ifc-lite/mutations': 4.1.0
+      '@ifc-lite/pointcloud': 0.16.0
+      '@noble/hashes': 2.4.0
+
+  '@ifc-lite/lists@3.3.1':
+    dependencies:
+      '@ifc-lite/data': 7.0.0
+      '@ifc-lite/encoding': 2.4.0
+      '@ifc-lite/regex-guard': 0.3.0
+      '@ifc-lite/rules': 0.8.2
+
   '@ifc-lite/load-trace@0.3.0': {}
+
+  '@ifc-lite/load-trace@0.4.0': {}
 
   '@ifc-lite/mutations@3.2.0':
     dependencies:
       '@ifc-lite/data': 6.2.0
       '@ifc-lite/regex-guard': 0.3.0
       '@noble/hashes': 2.4.0
+
+  '@ifc-lite/mutations@4.1.0':
+    dependencies:
+      '@ifc-lite/data': 7.0.0
+      '@ifc-lite/regex-guard': 0.3.0
+      '@noble/hashes': 2.4.0
+
+  '@ifc-lite/parser@11.0.0':
+    dependencies:
+      '@ifc-lite/data': 7.0.0
+      '@ifc-lite/encoding': 2.4.0
+      '@ifc-lite/ifcx': 4.7.1
+      '@ifc-lite/load-trace': 0.4.0
+      '@ifc-lite/wasm': https://github.com/boehm-e/ifc-lite/releases/download/wasm-v10.4.0-mnemo.1/ifc-lite-wasm-10.4.0-mnemo.1.tgz
+      '@ifc-lite/wasm-lifecycle': 0.3.0
+      decimal.js: 10.6.0
+      fflate: 0.8.3
+      jszip: 3.10.2
 
   '@ifc-lite/parser@9.5.1':
     dependencies:
@@ -6850,6 +6939,12 @@ snapshots:
 
   '@ifc-lite/pointcloud@0.12.0':
     dependencies:
+      laz-perf: 0.0.7
+
+  '@ifc-lite/pointcloud@0.16.0':
+    dependencies:
+      '@ifc-lite/geo': 0.2.0
+      '@ifc-lite/wasm-lifecycle': 0.3.0
       laz-perf: 0.0.7
 
   '@ifc-lite/query@2.5.2':
@@ -6868,6 +6963,15 @@ snapshots:
       '@ifc-lite/load-trace': 0.3.0
       '@ifc-lite/spatial': 1.15.0
 
+  '@ifc-lite/rules@0.8.2':
+    dependencies:
+      '@ifc-lite/data': 7.0.0
+      '@ifc-lite/encoding': 2.4.0
+      '@ifc-lite/ids': 3.5.1
+      '@ifc-lite/mutations': 4.1.0
+      '@ifc-lite/parser': 11.0.0
+      '@ifc-lite/regex-guard': 0.3.0
+
   '@ifc-lite/server-client@4.0.1(apache-arrow@21.2.0)(parquet-wasm@0.9.0)':
     optionalDependencies:
       apache-arrow: 21.2.0
@@ -6878,6 +6982,8 @@ snapshots:
       '@ifc-lite/geometry': 7.8.1(patch_hash=c8bdcf76d5c0e9134a6e1e351cd6274112b015b9e392698cdee37374676b82f3)
 
   '@ifc-lite/wasm-lifecycle@0.2.0': {}
+
+  '@ifc-lite/wasm-lifecycle@0.3.0': {}
 
   '@ifc-lite/wasm@https://github.com/boehm-e/ifc-lite/releases/download/wasm-v10.4.0-mnemo.1/ifc-lite-wasm-10.4.0-mnemo.1.tgz': {}
 
@@ -8930,6 +9036,8 @@ snapshots:
 
   '@workflow/serde@4.1.0': {}
 
+  '@xmldom/xmldom@0.9.12': {}
+
   acorn-jsx@5.3.2(acorn@8.18.0):
     dependencies:
       acorn: 8.18.0
@@ -9256,6 +9364,8 @@ snapshots:
   color-name@1.1.4: {}
 
   comma-separated-tokens@2.0.3: {}
+
+  commander@15.1.0: {}
 
   commander@4.1.1: {}
 
