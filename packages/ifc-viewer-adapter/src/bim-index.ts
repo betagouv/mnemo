@@ -1,6 +1,8 @@
 import type { IfcDataStore } from "@ifc-lite/parser";
 import { IfcQuery } from "@ifc-lite/query";
 
+import { elementStorey } from "./element-storey";
+
 export type IfcBimQuery = {
   ifcClasses?: readonly string[];
   storeyIds?: readonly number[];
@@ -65,8 +67,7 @@ export function createIfcBimIndex(
     const ifcClass = store.entities.getTypeName(expressId) || "IfcEntity";
     typeCounts.set(ifcClass, (typeCounts.get(ifcClass) ?? 0) + 1);
     if (ifcClass === "IfcEntity") untypedIds.push(expressId);
-    const storeyId =
-      store.spatialHierarchy?.elementToStorey.get(expressId) ?? null;
+    const storeyId = elementStorey(store, expressId) ?? null;
     let classes = classesByStorey.get(storeyId);
     if (!classes) {
       classes = new Map();
@@ -94,7 +95,7 @@ export function createIfcBimIndex(
       : renderable;
     return [...new Set(candidates)].filter((id) => {
       if (!renderable.has(id)) return false;
-      const storeyId = store.spatialHierarchy?.elementToStorey.get(id);
+      const storeyId = elementStorey(store, id);
       return !storeys || (storeyId !== undefined && storeys.has(storeyId));
     });
   };
@@ -104,7 +105,7 @@ export function createIfcBimIndex(
     globalId: store.entities.getGlobalId(expressId),
     ifcClass: store.entities.getTypeName(expressId) || "IfcEntity",
     name: store.entities.getName(expressId),
-    storeyId: store.spatialHierarchy?.elementToStorey.get(expressId) ?? null,
+    storeyId: elementStorey(store, expressId) ?? null,
   });
 
   return {
@@ -112,7 +113,7 @@ export function createIfcBimIndex(
       renderable.has(expressId) ? summarize(expressId) : null,
     catalog: {
       unassignedCount: [...renderable].filter(
-        (expressId) => !store.spatialHierarchy?.elementToStorey.has(expressId),
+        (expressId) => elementStorey(store, expressId) === undefined,
       ).length,
       types: [...typeCounts.entries()]
         .map(([ifcClass, elementCount]) => ({ ifcClass, elementCount }))
@@ -166,9 +167,7 @@ export function createIfcBimIndex(
       const page: IfcElementSummary[] = [];
       let skipped = 0;
       for (const expressId of renderable) {
-        const elementStorey =
-          store.spatialHierarchy?.elementToStorey.get(expressId) ?? null;
-        if (elementStorey !== storeyId) continue;
+        if ((elementStorey(store, expressId) ?? null) !== storeyId) continue;
         if (
           ifcClass &&
           (store.entities.getTypeName(expressId) || "IfcEntity") !== ifcClass

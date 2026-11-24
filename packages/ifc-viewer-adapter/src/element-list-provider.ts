@@ -17,6 +17,7 @@ import {
   type MaterialInfo,
 } from "@ifc-lite/parser";
 
+import { elementStorey } from "./element-storey";
 import { getServerModel } from "./server-data-store";
 
 export type ElementListProvider = ListDataProvider &
@@ -55,7 +56,7 @@ type EngineProvider = Pick<
  * Attributes that IFC-Lite lists have no column for, such as IfcDoor.OverallWidth,
  * are exposed as a property set of this name.
  */
-export const ifcAttributeSet = "Attributs IFC";
+export const ifcAttributeSet = "mnemo:ifc-attributes";
 
 const lengthAttributes = new Set([
   "OverallHeight",
@@ -115,11 +116,14 @@ function spatialNames(store: IfcDataStore) {
       "forward",
     ))
       buildingOfStorey.set(storey, building);
-  const storeyOf = (id: number) => spatialHierarchy?.elementToStorey.get(id);
   return {
-    getStoreyName: (id: number) => nameOf(storeyOf(id)),
-    getBuildingName: (id: number) =>
-      nameOf(buildingOfStorey.get(storeyOf(id) ?? -1)),
+    getStoreyName: (id: number) => nameOf(elementStorey(store, id)),
+    getBuildingName: (id: number) => {
+      const storey = elementStorey(store, id);
+      return nameOf(
+        storey === undefined ? undefined : buildingOfStorey.get(storey),
+      );
+    },
   };
 }
 

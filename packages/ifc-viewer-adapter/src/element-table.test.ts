@@ -47,6 +47,8 @@ async function model(assetId: string, millimetres: boolean) {
     `#8=IFCRELCONTAINEDINSPATIALSTRUCTURE(${guid(8)},$,$,$,(${refs}),#5);`,
     `#9=IFCSPACE(${guid(9)},$,'101',$,$,$,$,'Accueil',.ELEMENT.,$,$);`,
     `#10=IFCRELAGGREGATES(${guid(10)},$,$,$,#5,(#9));`,
+    `#11=IFCFURNITURE(${guid(11)},$,'Banc',$,$,$,$,$,$);`,
+    `#12=IFCRELCONTAINEDINSPATIALSTRUCTURE(${guid(12)},$,$,$,(#11),#9);`,
     ...doors.map(
       (id) =>
         `#${id}=IFCDOOR(${guid(id)},$,'Porte ${id}',$,$,$,$,$,${2 * metre}.,${(0.9 * metre).toFixed(1)},$,$,$);`,
@@ -89,10 +91,23 @@ it("lists elements without geometry and leaves the spatial structure out", async
   expect(elements.classes(null)).toEqual(
     expect.arrayContaining([
       { ifcClass: "IfcDoor", count: 60 },
+      { ifcClass: "IfcFurniture", count: 1 },
       { ifcClass: "IfcSpace", count: 1 },
     ]),
   );
-  expect(elements.classes(null)).toHaveLength(2);
+  expect(elements.classes(null)).toHaveLength(3);
+});
+
+it("gives furniture the storey of its room, as the model tree does", async () => {
+  const loaded = await model("a", false);
+  const table = await tables(loaded).read(
+    { ifcClasses: ["IfcFurniture"], assetIds: null },
+    [name, storey],
+  );
+  expect(table.rows[0]!.values).toEqual(["Banc", "RDC"]);
+  const index = createIfcBimIndex(loaded.store, [11]);
+  expect(index.getElement(11)?.storeyId).toBe(5);
+  expect(index.findIds({ storeyIds: [5] })).toEqual([11]);
 });
 
 it("finds a property carried by the last element only", async () => {

@@ -1,18 +1,21 @@
-import { QuantityType } from "@ifc-lite/data";
-import type { ColumnDefinition } from "@ifc-lite/lists";
-import { extractProjectUnits, ProjectUnits } from "@ifc-lite/parser";
+import type {
+  ColumnDefinition,
+  ListDefinition,
+  ListResult,
+} from "@ifc-lite/lists";
+import type { ProjectUnits } from "@ifc-lite/parser";
 import {
   dataTableFieldKey,
   type DataTableField,
 } from "@mnemo/contracts/data-tables";
 
+import { elementFields, listColumn } from "./element-fields";
 import {
   createElementListProvider,
-  ifcAttributeSet,
   type ElementListProvider,
 } from "./element-list-provider";
+import { columnUnit, projectUnits } from "./element-units";
 import type { LoadedIfcModel } from "./ifc-model-loader";
-import { getServerModel } from "./server-data-store";
 
 export type ElementValue = string | number | boolean | null;
 
@@ -57,32 +60,6 @@ type IndexedModel = {
   idsByClass: Map<string, number[]>;
 };
 
-const builtInAttributes: {
-  name: string;
-  read: (provider: ElementListProvider, id: number) => string;
-}[] = [
-  { name: "Name", read: (provider, id) => provider.getEntityName(id) },
-  { name: "LongName", read: (provider, id) => provider.getEntityLongName(id) },
-  {
-    name: "ObjectType",
-    read: (provider, id) => provider.getEntityObjectType(id),
-  },
-  { name: "Tag", read: (provider, id) => provider.getEntityTag(id) },
-  {
-    name: "Description",
-    read: (provider, id) => provider.getEntityDescription(id),
-  },
-  {
-    name: "PredefinedType",
-    read: (provider, id) => provider.getEntityPredefinedType(id),
-  },
-  { name: "GlobalId", read: (provider, id) => provider.getEntityGlobalId(id) },
-  { name: "Class", read: (provider, id) => provider.getEntityTypeName(id) },
-];
-const builtInAttributeNames = new Set(
-  builtInAttributes.map((attribute) => attribute.name),
-);
-
 /** Spatial structure is a column of the elements, never a row. Spaces are elements. */
 const structuralClasses = new Set([
   "IfcProject",
@@ -90,18 +67,6 @@ const structuralClasses = new Set([
   "IfcBuilding",
   "IfcBuildingStorey",
 ]);
-
-const quantityMeasures = new Map<number, string>([
-  [QuantityType.Length, "IFCLENGTHMEASURE"],
-  [QuantityType.Area, "IFCAREAMEASURE"],
-  [QuantityType.Volume, "IFCVOLUMEMEASURE"],
-  [QuantityType.Weight, "IFCMASSMEASURE"],
-  [QuantityType.Time, "IFCTIMEMEASURE"],
-]);
-
-/** Files mix millimetres and metres: these units are always shown in metres. */
-const metricSymbols = new Set(["m", "m²", "m³"]);
-const defaultUnits = ProjectUnits.empty();
 
 /**
  * Reads the elements of the loaded models as a table: which classes and fields exist,
@@ -145,44 +110,26 @@ export class ElementTables {
   ): Promise<ElementTable> {
     const { executeList } = await import("@ifc-lite/lists");
     const columns = fields.map(listColumn);
-    const units = fields.map(() => new Set<string | null>());
-    const rows = this.queriedModels(query.assetIds).flatMap((model) => {
-      const result = executeList(
-        {
-          id: "",
-          name: "",
-          createdAt: 0,
-          updatedAt: 0,
-          entityTypes: [],
-          groups: [],
-          columns,
-          expressIdsByModel: { [model.assetId]: queriedIds(model, query) },
-        },
-        model.provider,
-        model.assetId,
-      );
-      const conversions = result.columns.map((column) =>
-        columnUnit(column, model.units),
-      );
-      if (result.rows.length)
-        conversions.forEach(({ symbol }, index) => units[index]!.add(symbol));
-      return result.rows.map(({ entityId, values }) => ({
-        assetId: model.assetId,
-        expressId: entityId,
-        values: values.map((value, index) =>
-          tableValue(value, conversions[index]!.scale),
-        ),
-      }));
-    });
+    const parts = this.queriedModels(query.assetIds)
+      .map((model) => {
+        const { assetId, provider, units } = model;
+        const expressIds = queriedIds(model, query);
+        const list = executeList(
+          elementList(assetId, columns, expressIds),
+          provider,
+          assetId,
+        );
+        return readList(list, units);
+      })
+      .filter((part) => part.rows.length);
+    const rows = parts.flatMap((part) => part.rows);
     return {
-      columns: fields.map((_, index) => {
-        const numeric = isNumericColumn(rows, index);
-        const [unit, ...others] = units[index]!;
-        return {
-          numeric,
-          unit: numeric && !others.length ? (unit ?? null) : null,
-        };
-      }),
+      columns: fields.map((_, index) =>
+        describeColumn(
+          rows.map((row) => row.values[index]!),
+          parts.map((part) => part.units[index]!.symbol),
+        ),
+      ),
       rows,
     };
   }
@@ -202,7 +149,7 @@ export class ElementTables {
         model.store,
         this.host.modelName(model.assetId),
       ),
-      units: projectUnits(model),
+      units: projectUnits(model.store),
       idsByClass: elementIdsByClass(model),
     };
     this.indexes.set(model, index);
@@ -244,106 +191,36 @@ function queriedIds(
   return ids.filter((id) => selected.has(id));
 }
 
-function* elementFields(
-  provider: ElementListProvider,
-  id: number,
-): Generator<DataTableField> {
-  for (const { name, read } of builtInAttributes)
-    if (read(provider, id)) yield { source: "attribute", set: "", name };
-  if (provider.getStoreyName(id))
-    yield { source: "location", set: "", name: "Storey" };
-  if (provider.getBuildingName(id))
-    yield { source: "location", set: "", name: "Building" };
-  if (provider.getModelName()) yield { source: "model", set: "", name: "" };
-  if (provider.getMaterialNames(id).length)
-    yield { source: "material", set: "", name: "" };
-  if (provider.getClassifications(id).length)
-    yield { source: "classification", set: "", name: "" };
-  yield* setFields(id, provider);
+/** IFC-Lite saves lists under a name; this one only lives for a read. */
+function elementList(
+  assetId: string,
+  columns: ColumnDefinition[],
+  expressIds: number[],
+): ListDefinition {
+  return {
+    id: assetId,
+    name: "",
+    createdAt: 0,
+    updatedAt: 0,
+    entityTypes: [],
+    groups: [],
+    columns,
+    expressIdsByModel: { [assetId]: expressIds },
+  };
 }
 
-function* setFields(
-  id: number,
-  provider: ElementListProvider,
-): Generator<DataTableField> {
-  // An element inherits the sets of its type; its own value wins.
-  const seen = new Set<string>();
-  const propertySets = [
-    ...provider.getPropertySets(id),
-    ...provider.getTypePropertySets(id),
-  ];
-  for (const set of propertySets)
-    for (const { name, value } of set.properties) {
-      const field = propertyField(set.name, name);
-      const key = field && dataTableFieldKey(field);
-      if (!key || seen.has(key) || isEmpty(value)) continue;
-      seen.add(key);
-      yield field;
-    }
-  const quantitySets = [
-    ...provider.getQuantitySets(id),
-    ...provider.getTypeQuantitySets(id),
-  ];
-  for (const set of quantitySets)
-    for (const { name, value } of set.quantities) {
-      const field = { source: "quantity", set: set.name, name } as const;
-      const key = dataTableFieldKey(field);
-      if (seen.has(key) || isEmpty(value)) continue;
-      seen.add(key);
-      yield field;
-    }
-}
-
-function propertyField(set: string, name: string): DataTableField | null {
-  if (set !== ifcAttributeSet) return { source: "property", set, name };
-  return builtInAttributeNames.has(name)
-    ? null
-    : { source: "attribute", set: "", name };
-}
-
-function isEmpty(value: unknown) {
-  return value === null || value === undefined || value === "";
-}
-
-function listColumn({ source, set, name }: DataTableField): ColumnDefinition {
-  const id = dataTableFieldKey({ source, set, name });
-  if (source === "location")
-    return { id, source: "spatial", propertyName: name };
-  if (source === "attribute" && !builtInAttributeNames.has(name))
-    return {
-      id,
-      source: "property",
-      psetName: ifcAttributeSet,
-      propertyName: name,
-    };
-  return { id, source, psetName: set, propertyName: name };
-}
-
-/** The unit that a column is shown in, and the factor from the file's own unit. */
-function columnUnit(
-  { quantityType, dataType }: ColumnDefinition,
-  units: ProjectUnits,
-): { symbol: string | null; scale: number } {
-  const measure =
-    quantityType === undefined ? dataType : quantityMeasures.get(quantityType);
-  const declared = measure ? units.unitForMeasure(measure) : null;
-  const standard = measure ? defaultUnits.unitForMeasure(measure) : null;
-  if (!declared) return { symbol: null, scale: 1 };
-  return standard && metricSymbols.has(standard.symbol)
-    ? { symbol: standard.symbol, scale: declared.siScale }
-    : { symbol: declared.symbol, scale: 1 };
-}
-
-function projectUnits({ store }: ElementModel) {
-  if (!getServerModel(store))
-    return extractProjectUnits(store.source, store.entityIndex);
-  // The server sends the length unit only; areas and volumes are metric in practice.
-  return new ProjectUnits(
-    new Map([
-      ["LENGTHUNIT", { symbol: "m", siScale: store.lengthUnitScale ?? 1 }],
-    ]),
-    null,
-  );
+function readList({ columns, rows }: ListResult, projectUnits: ProjectUnits) {
+  const units = columns.map((column) => columnUnit(column, projectUnits));
+  return {
+    units,
+    rows: rows.map(({ entityId, modelId, values }) => ({
+      assetId: modelId,
+      expressId: entityId,
+      values: values.map((value, index) =>
+        tableValue(value, units[index]!.scale),
+      ),
+    })),
+  };
 }
 
 /** IFC-Lite lists return booleans as text. */
@@ -354,13 +231,15 @@ function tableValue(value: ElementValue, scale: number): ElementValue {
   return value === "" ? null : value;
 }
 
-function isNumericColumn(rows: readonly ElementRow[], index: number) {
-  let numeric = false;
-  for (const { values } of rows) {
-    const value = values[index];
-    if (value === null || value === undefined) continue;
-    if (typeof value !== "number") return false;
-    numeric = true;
-  }
-  return numeric;
+/** A unit is shown only when every model agrees on it. */
+function describeColumn(
+  values: readonly ElementValue[],
+  symbols: readonly (string | null)[],
+) {
+  const filled = values.filter((value) => value !== null);
+  const numeric =
+    filled.length > 0 && filled.every((value) => typeof value === "number");
+  const [symbol, ...otherSymbols] = new Set(symbols);
+  const unit = numeric && !otherSymbols.length ? symbol : null;
+  return { numeric, unit: unit ?? null };
 }
