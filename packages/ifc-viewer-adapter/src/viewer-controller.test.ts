@@ -428,7 +428,18 @@ function createHarness({
               ]),
               propertySets: new Map(),
               quantitySets: new Map(),
-              relationships: [],
+              relationships: [
+                {
+                  rel_type: "IfcRelAggregates",
+                  relating_id: 1,
+                  related_id: 10,
+                },
+                {
+                  rel_type: "IfcRelContainedInSpatialStructure",
+                  relating_id: 10,
+                  related_id: 42,
+                },
+              ],
               classifications: [],
               materials: [],
               documents: [],

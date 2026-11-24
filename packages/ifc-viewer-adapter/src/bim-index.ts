@@ -78,16 +78,7 @@ export function createIfcBimIndex(
   const findIds = (query: IfcBimQuery) => {
     const classes = query.ifcClasses?.filter((name) => typeCounts.has(name));
     if (query.ifcClasses?.length && !classes?.length) return [];
-    const byStorey = query.storeyIds?.length
-      ? new Set(
-          query.storeyIds.flatMap((id) =>
-            queryApi
-              .onStorey(id)
-              .execute()
-              .map((entity) => entity.expressId),
-          ),
-        )
-      : null;
+    const storeys = query.storeyIds?.length ? new Set(query.storeyIds) : null;
     const candidates = query.ifcClasses?.length
       ? [
           ...queryApi
@@ -100,10 +91,12 @@ export function createIfcBimIndex(
             .map((entity) => entity.expressId),
           ...(query.ifcClasses.includes("IfcEntity") ? untypedIds : []),
         ]
-      : (byStorey ?? renderable);
-    return [...new Set(candidates)].filter(
-      (id) => renderable.has(id) && (!byStorey || byStorey.has(id)),
-    );
+      : renderable;
+    return [...new Set(candidates)].filter((id) => {
+      if (!renderable.has(id)) return false;
+      const storeyId = store.spatialHierarchy?.elementToStorey.get(id);
+      return !storeys || (storeyId !== undefined && storeys.has(storeyId));
+    });
   };
 
   const summarize = (expressId: number): IfcElementSummary => ({
