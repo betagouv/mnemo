@@ -294,6 +294,7 @@ model projects {
   floor_plans          project_floor_plans[]
   bim_filters          project_bim_filters?
   map_reference        project_map_references?
+  data_tables          project_data_tables[]
 
   @@index([created_by])
 }
@@ -535,4 +536,17 @@ model project_map_references {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   project    projects @relation(fields: [project_id], references: [id], onDelete: Cascade)
   asset      assets?  @relation(fields: [asset_id], references: [id], onDelete: SetNull)
+}
+
+model project_data_tables {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  project_id String   @db.Uuid
+  name       String   @db.VarChar(160)
+  definition Json
+  version    Int      @default(1)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  project    projects @relation(fields: [project_id], references: [id], onDelete: Cascade)
+
+  @@index([project_id, updated_at])
 }

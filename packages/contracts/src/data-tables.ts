@@ -54,6 +54,8 @@ export const dataTableDefinitionSchema = z
       .max(20),
     /** Outermost group first. */
     groupBy: z.array(z.uuid()).max(3),
+    /** False keeps the groups and their totals only. */
+    showElements: z.boolean().default(true),
     sort: z
       .object({ columnId: z.uuid(), direction: z.enum(["asc", "desc"]) })
       .nullable(),

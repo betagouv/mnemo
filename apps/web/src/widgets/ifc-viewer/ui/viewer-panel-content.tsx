@@ -18,6 +18,7 @@ export function ViewerPanelContent({
   onReturnToPlan,
   floorPlans,
   measurements,
+  dataTables,
 }: {
   panel: ViewerPanelId | null;
   snapshot: IfcViewerSnapshot;
@@ -27,6 +28,7 @@ export function ViewerPanelContent({
   onSectionModeChange: (mode: "plane" | "box") => void;
   floorPlans: ReactNode;
   measurements: ReactNode;
+  dataTables: ReactNode;
 }) {
   switch (panel) {
     case "assistant":
@@ -67,6 +69,8 @@ export function ViewerPanelContent({
       return measurements;
     case "floorPlan":
       return floorPlans;
+    case "dataTables":
+      return dataTables;
     case "information":
       return (
         <div className="p-4">

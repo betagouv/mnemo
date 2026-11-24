@@ -1,0 +1,153 @@
+.heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.hint {
+  margin: 0;
+  color: var(--text-mention-grey);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.entry {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-default-grey);
+  font-size: 0.875rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.entry span {
+  color: var(--text-mention-grey);
+  font-size: 0.75rem;
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.columns {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.column {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0;
+  border-bottom: 1px solid var(--border-default-grey);
+}
+.columnName {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.columnName small {
+  color: var(--text-mention-grey);
+  font-size: 0.75rem;
+}
+.columnForm {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.25rem;
+}
+.totalToggle:global(.fr-btn) {
+  justify-content: center;
+  min-width: 2rem;
+  padding: 0;
+}
+.filter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--background-alt-grey);
+  border: 1px solid var(--border-default-grey);
+}
+.filter :global(.fr-select-group),
+.filter :global(.fr-input-group) {
+  margin: 0;
+}
+.filterField {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+.filterField > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.placeholder {
+  margin: 0;
+  padding: 2rem 1rem;
+  color: var(--text-mention-grey);
+}
+.grid:global(.MuiDataGrid-root) {
+  border: 0;
+  border-radius: 0;
+}
+.grid :global(.MuiDataGrid-row) {
+  cursor: pointer;
+}
+.grid :global(.MuiDataGrid-row).group:global(.MuiDataGrid-row),
+.grid :global(.MuiDataGrid-row).subtotal:global(.MuiDataGrid-row),
+.grid :global(.MuiDataGrid-row).total:global(.MuiDataGrid-row) {
+  cursor: default;
+  font-weight: 700;
+}
+.grid :global(.MuiDataGrid-row).group:global(.MuiDataGrid-row),
+.grid :global(.MuiDataGrid-row).total:global(.MuiDataGrid-row) {
+  background: var(--background-contrast-blue-france);
+}
+.grid :global(.MuiDataGrid-row).subtotal:global(.MuiDataGrid-row) {
+  background: var(--background-default-grey);
+}
+.grid :global(.MuiDataGrid-row).total:global(.MuiDataGrid-row) {
+  border-top: 2px solid var(--border-plain-grey);
+}
+.grid :global(.MuiDataGrid-row).selected:global(.MuiDataGrid-row) {
+  background: var(--background-action-low-blue-france);
+}
+.empty {
+  color: var(--text-default-warning);
+}
+.sum {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+.sum small {
+  color: var(--text-mention-grey);
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+.export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border-default-grey);
+}
+.export :global(.fr-checkbox-group) {
+  margin: 0;
+}

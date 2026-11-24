@@ -1,8 +1,14 @@
 "use client";
 
+import {
+  DataTablePanel,
+  DataTableView,
+  useDataTables,
+} from "@/features/manage-data-tables";
 import { MeasurementEditor } from "@/features/manage-measurements";
 import { ProjectMeasurementsProvider } from "@/entities/measurement";
 import type { ProjectMapReference } from "@mnemo/contracts/map-reference";
+import type { SavedDataTable } from "@mnemo/contracts/data-tables";
 import type { SavedMeasurement } from "@mnemo/contracts/measurements";
 import {
   SceneMeasurementProvider,
@@ -72,8 +78,10 @@ export function ProjectViewer({
   initialFloorPlans,
   initialBimFilters,
   initialMeasurements,
+  initialDataTables,
   mapReference,
   canManageFloorPlans,
+  canManageDataTables,
   canManageBimFilters,
   pointCloudFailures,
   pointCloudSources,
@@ -95,9 +103,11 @@ export function ProjectViewer({
   initialFloorPlans: SavedFloorPlan[];
   initialBimFilters: SavedBimFilters | null;
   initialMeasurements: SavedMeasurement[];
+  initialDataTables: SavedDataTable[];
   mapReference: ProjectMapReference | null;
   canManageFloorPlans: boolean;
   canManageBimFilters: boolean;
+  canManageDataTables: boolean;
   pointCloudFailures: ViewerPointCloudFailure[];
   pointCloudSources: ViewerPointCloudSource[];
   projectId: string;
@@ -140,6 +150,13 @@ export function ProjectViewer({
     togglePanel,
     closePanel,
   } = useViewerPanels(getViewer);
+  const dataTables = useDataTables({
+    getViewer,
+    projectId,
+    initial: initialDataTables,
+    snapshot,
+    active: activePanel === "dataTables",
+  });
   const {
     bcfTopicCount,
     setBcfTopicCount,
@@ -329,6 +346,22 @@ export function ProjectViewer({
           </div>
         ) : null}
 
+        {activePanel === "dataTables" && dataTables.draft ? (
+          <DataTableView
+            controller={dataTables}
+            fileName={`${projectName} ${dataTables.draft.name}`}
+            selectedElements={snapshot.selectedElements}
+            onSelect={({ assetId, expressId }) =>
+              getViewer()?.selectModelEntity(assetId, expressId)
+            }
+            onShowSelection={() => {
+              getViewer()?.frameSelection();
+              closePanel();
+            }}
+            onClose={closePanel}
+          />
+        ) : null}
+
         <BcfMarkers
           topics={snapshot.phase === "ready" ? markerTopics : []}
           getViewer={getViewer}
@@ -508,6 +541,13 @@ export function ProjectViewer({
             setActivePanel(mode === "box" ? "cutBox" : "cutPlane");
           }}
           measurements={<MeasurementPanel />}
+          dataTables={
+            <DataTablePanel
+              controller={dataTables}
+              canManage={canManageDataTables}
+              selectedCount={snapshot.selectedElements.length}
+            />
+          }
           floorPlans={
             <FloorPlanPanel
               models={snapshot.models}
