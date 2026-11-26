@@ -60,11 +60,13 @@ export function useDataTables({
   projectId: string;
   initial: SavedDataTable[];
   snapshot: Pick<IfcViewerSnapshot, "models" | "selectedElements">;
-  /** Nothing is read from the models while the tool is closed. */
+  /** The panel is open. Nothing is read from the models while no table needs it. */
   active: boolean;
 }) {
   const library = useSavedDataTables(projectId, initial);
   const [draft, setDraft] = useState<Draft | null>(null);
+  /** The open table covers the scene; it can be set aside to look at the model. */
+  const [shown, setShown] = useState(false);
   // Frozen when the scope is chosen: clicking a row changes the scene selection.
   const [selection, setSelection] = useState<
     readonly ElementReference[] | null
@@ -77,9 +79,8 @@ export function useDataTables({
     [snapshot.models],
   );
   // Snapshots change on every scene event; the elements only with the loaded models.
-  const readyKey = active
-    ? readyModels.map((model) => model.assetId).join(" ")
-    : "";
+  const readyKey =
+    active || draft ? readyModels.map((model) => model.assetId).join(" ") : "";
   const definition = draft?.definition ?? null;
   const ifcClasses = definition?.ifcClasses;
   const assetIds = definition?.assetIds ?? null;
@@ -162,6 +163,7 @@ export function useDataTables({
     setError(null);
     setSelection(null);
     setDraft(next);
+    setShown(true);
   }
 
   function setScope(scope: DataTableScope) {
@@ -196,18 +198,21 @@ export function useDataTables({
     );
   }
 
-  function save(name: string, asCopy: boolean, onSaved: () => void) {
+  function rename(name: string) {
+    setDraft((current) => current && { ...current, name });
+  }
+
+  /** A copy keeps the current settings under a new name. */
+  function save(asCopy = false) {
     if (!draft) return;
     library.save(
       {
         target: asCopy ? null : draft.saved,
-        name,
+        name: asCopy ? `${draft.name} (copie)`.slice(0, 160) : draft.name,
         definition: draft.definition,
       },
-      (saved) => {
-        setDraft({ name: saved.name, definition: saved.definition, saved });
-        onSaved();
-      },
+      (saved) =>
+        setDraft({ name: saved.name, definition: saved.definition, saved }),
     );
   }
 
@@ -216,8 +221,14 @@ export function useDataTables({
     draft,
     changed:
       draft !== null &&
-      JSON.stringify(draft.definition) !==
-        JSON.stringify(draft.saved?.definition),
+      (draft.name !== draft.saved?.name ||
+        JSON.stringify(draft.definition) !==
+          JSON.stringify(draft.saved.definition)),
+    shown: draft !== null && shown,
+    show: () => setShown(true),
+    hide: () => setShown(false),
+    /** The table waits for its first read. */
+    loading: draft !== null && !read && !error,
     classes,
     fields,
     readyModels,
@@ -231,9 +242,14 @@ export function useDataTables({
     create,
     open,
     update,
+    rename,
     save,
-    remove: () => {
-      if (draft?.saved) library.remove(draft.saved, () => setDraft(null));
+    remove: (onRemoved?: () => void) => {
+      if (draft?.saved)
+        library.remove(draft.saved, () => {
+          setDraft(null);
+          onRemoved?.();
+        });
     },
     close: () => setDraft(null),
   };

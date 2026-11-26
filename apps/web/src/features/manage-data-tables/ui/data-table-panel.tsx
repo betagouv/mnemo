@@ -1,33 +1,25 @@
 "use client";
 
 import type { DataTablesController } from "../model/use-data-tables";
-import { DataTableEditor } from "./data-table-editor";
 import { DataTableList } from "./data-table-list";
+import styles from "./data-table.module.css";
 
 export function DataTablePanel({
   controller,
-  canManage,
-  selectedCount,
+  onShow,
 }: {
   controller: DataTablesController;
-  canManage: boolean;
-  selectedCount: number;
+  /** A table was opened or brought back: it takes the place of the panel. */
+  onShow: () => void;
 }) {
-  if (!controller.readyModels.length)
+  const { readyModels, models } = controller;
+  if (!readyModels.length)
     return (
-      <p className="p-4">
-        Chargez une maquette IFC pour créer un tableau de données.
+      <p className={`${styles.hint} p-4`} role="status">
+        {models.some(({ phase }) => phase !== "ready" && phase !== "error")
+          ? "Chargement de la maquette… Les tableaux seront disponibles ensuite."
+          : "Ajoutez une maquette IFC au dossier pour en tirer des tableaux."}
       </p>
     );
-  const { draft } = controller;
-  return draft ? (
-    <DataTableEditor
-      canManage={canManage}
-      controller={controller}
-      draft={draft}
-      selectedCount={selectedCount}
-    />
-  ) : (
-    <DataTableList controller={controller} />
-  );
+  return <DataTableList controller={controller} onShow={onShow} />;
 }

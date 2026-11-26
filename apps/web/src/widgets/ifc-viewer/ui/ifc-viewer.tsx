@@ -1,5 +1,6 @@
 "use client";
 
+import Button from "@codegouvfr/react-dsfr/Button";
 import {
   DataTablePanel,
   DataTableView,
@@ -157,6 +158,8 @@ export function ProjectViewer({
     snapshot,
     active: activePanel === "dataTables",
   });
+  const dataTableShown =
+    dataTables.shown && (activePanel === null || activePanel === "dataTables");
   const {
     bcfTopicCount,
     setBcfTopicCount,
@@ -346,20 +349,39 @@ export function ProjectViewer({
           </div>
         ) : null}
 
-        {activePanel === "dataTables" && dataTables.draft ? (
+        {dataTableShown ? (
           <DataTableView
+            canManage={canManageDataTables}
             controller={dataTables}
-            fileName={`${projectName} ${dataTables.draft.name}`}
+            fileName={`${projectName} ${dataTables.draft?.name ?? ""}`}
             selectedElements={snapshot.selectedElements}
             onSelect={({ assetId, expressId }) =>
               getViewer()?.selectModelEntity(assetId, expressId)
             }
-            onShowSelection={() => {
-              getViewer()?.frameSelection();
+            onShowScene={() => {
+              if (snapshot.selectedElements.length)
+                getViewer()?.frameSelection();
+              dataTables.hide();
               closePanel();
             }}
-            onClose={closePanel}
+            onClose={() => openPanel("dataTables", "dataTables")}
           />
+        ) : null}
+        {dataTables.draft &&
+        !dataTables.shown &&
+        activePanel !== "dataTables" ? (
+          <div className={styles.dataTableReturn}>
+            <Button
+              iconId="fr-icon-table-line"
+              onClick={() => {
+                dataTables.show();
+                closePanel();
+              }}
+              size="small"
+            >
+              {`Revenir au tableau « ${dataTables.draft.name} »`}
+            </Button>
+          </div>
         ) : null}
 
         <BcfMarkers
@@ -417,21 +439,24 @@ export function ProjectViewer({
           onRetry={retry}
         />
 
-        <ViewerSelection
-          key={`${activeModelId}:${snapshot.selection?.expressId}`}
-          snapshot={snapshot}
-          getViewer={getViewer}
-          modelName={activeIfcSource?.fileName ?? null}
-          canCreateBcf={bcfPermissions.read && bcfPermissions.createTopic}
-          onCreateBcf={(trigger) => {
-            createBcfFromSelection();
-            openPanel("bcf", "annotations", trigger);
-          }}
-          onReveal={(trigger) => {
-            openPanel("layers", "layers", trigger);
-            setRevealSelectionRequest((request) => request + 1);
-          }}
-        />
+        {/* The table shows its own selection; the card would cover it. */}
+        {dataTableShown ? null : (
+          <ViewerSelection
+            key={`${activeModelId}:${snapshot.selection?.expressId}`}
+            snapshot={snapshot}
+            getViewer={getViewer}
+            modelName={activeIfcSource?.fileName ?? null}
+            canCreateBcf={bcfPermissions.read && bcfPermissions.createTopic}
+            onCreateBcf={(trigger) => {
+              createBcfFromSelection();
+              openPanel("bcf", "annotations", trigger);
+            }}
+            onReveal={(trigger) => {
+              openPanel("layers", "layers", trigger);
+              setRevealSelectionRequest((request) => request + 1);
+            }}
+          />
+        )}
 
         <ViewerActiveModifiers
           activePanel={activePanel}
@@ -542,11 +567,7 @@ export function ProjectViewer({
           }}
           measurements={<MeasurementPanel />}
           dataTables={
-            <DataTablePanel
-              controller={dataTables}
-              canManage={canManageDataTables}
-              selectedCount={snapshot.selectedElements.length}
-            />
+            <DataTablePanel controller={dataTables} onShow={closePanel} />
           }
           floorPlans={
             <FloorPlanPanel

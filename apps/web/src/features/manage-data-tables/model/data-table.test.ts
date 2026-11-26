@@ -9,8 +9,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildDataTable,
   dataTableFields,
+  distinctLabels,
   readableDefinition,
-  summarySums,
   summaryTitle,
   type DataTable,
 } from "./data-table";
@@ -88,7 +88,7 @@ function build(update: Partial<DataTableDefinition> = {}) {
 function summary({ lines }: DataTable) {
   return lines.map((line) => {
     if (line.kind === "row") return line.row.values.join(" ");
-    const sum = summarySums(line)[2];
+    const sum = line.totals.sums[2];
     return sum ? `${summaryTitle(line)} = ${sum.value}` : summaryTitle(line);
   });
 }
@@ -101,20 +101,28 @@ function matching(
 }
 
 describe("data tables", () => {
-  it("groups by storey from bottom to top, with subtotals and a total", () => {
+  it("groups by storey from bottom to top, each group carrying its sums", () => {
     expect(summary(build({ groupBy: [storeyId] }))).toEqual([
-      "Niveau : RDC (2)",
+      "Niveau : RDC (2) = 29.5",
       "RDC Communs 17.5",
       "RDC R&D 12",
-      "Sous-total RDC (2) = 29.5",
-      "Niveau : R+1 (2)",
+      "Niveau : R+1 (2) = 38",
       "R+1 R&D 28",
       "R+1 Communs 10",
-      "Sous-total R+1 (2) = 38",
-      "Niveau : R+10 (1)",
+      "Niveau : R+10 (1) = 0",
       "R+10  ",
-      "Sous-total R+10 (1) = 0",
       "Total (5) = 67.5",
+    ]);
+  });
+
+  it("identifies each group by its path, to fold it", () => {
+    const groups = build({ groupBy: [serviceId, storeyId] }).lines.flatMap(
+      (line) => (line.kind === "group" ? [[line.level, line.key]] : []),
+    );
+    expect(groups.slice(0, 3)).toEqual([
+      [0, '["Communs"]'],
+      [1, '["Communs","RDC"]'],
+      [1, '["Communs","R+1"]'],
     ]);
   });
 
@@ -243,6 +251,21 @@ describe("data tables", () => {
     });
     expect(table.columns.map(({ unit }) => unit)).toEqual([null, "m²"]);
     expect(table.totals.sums).toEqual([null, { value: 12, filled: 1 }]);
+  });
+
+  it("names the Pset of columns that share a name, and only those", () => {
+    const height = (set: string) => ({
+      source: "property" as const,
+      set,
+      name: "Hauteur",
+    });
+    expect(
+      distinctLabels([
+        { label: "Hauteur", field: height("Cotes") },
+        { label: "Hauteur", field: height("Cotes(Type)") },
+        { label: "Niveau", field: storey },
+      ]),
+    ).toEqual(["Hauteur · Cotes", "Hauteur · Cotes(Type)", "Niveau"]);
   });
 
   it("filters on a field that is not a column", () => {

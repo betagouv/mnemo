@@ -17,6 +17,7 @@ type TemplateColumn = {
 export type DataTableTemplate = {
   id: string;
   name: string;
+  description: string;
   ifcClasses: string[];
   columns: TemplateColumn[];
 };
@@ -65,6 +66,8 @@ export const dataTableTemplates: DataTableTemplate[] = [
   {
     id: "rooms",
     name: "Pièces et surfaces",
+    description:
+      "Numéro, nom et surface de chaque pièce, totalisés par niveau.",
     ifcClasses: ["IfcSpace"],
     columns: [
       storey,
@@ -96,6 +99,7 @@ export const dataTableTemplates: DataTableTemplate[] = [
   {
     id: "doors",
     name: "Portes",
+    description: "Dimensions, résistance au feu et acoustique, par niveau.",
     ifcClasses: ["IfcDoor"],
     columns: [
       storey,
@@ -110,6 +114,7 @@ export const dataTableTemplates: DataTableTemplate[] = [
   {
     id: "windows",
     name: "Fenêtres",
+    description: "Dimensions et performance thermique, par niveau.",
     ifcClasses: ["IfcWindow"],
     columns: [
       storey,
@@ -127,6 +132,8 @@ export const dataTableTemplates: DataTableTemplate[] = [
   {
     id: "walls",
     name: "Murs",
+    description:
+      "Longueurs et surfaces totalisées, porteurs et résistance au feu.",
     ifcClasses: ["IfcWall", "IfcWallStandardCase"],
     columns: [
       storey,

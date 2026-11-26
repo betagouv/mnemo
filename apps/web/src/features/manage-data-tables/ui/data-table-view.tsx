@@ -1,117 +1,137 @@
 "use client";
 
 import Alert from "@codegouvfr/react-dsfr/Alert";
-import Button from "@codegouvfr/react-dsfr/Button";
-import dynamic from "next/dynamic";
+import { useState } from "react";
 import type { ElementReference } from "@mnemo/ifc-viewer-adapter";
 
-import type { DataTable } from "../model/data-table";
 import type { DataTablesController } from "../model/use-data-tables";
-import { DataTableExport } from "./data-table-export";
+import { createConfirmation } from "./confirmation";
+import { DataTableColumns } from "./data-table-columns";
+import { DataTableGrid } from "./data-table-grid";
+import { DataTableHeader } from "./data-table-header";
+import { DataTableToolbar } from "./data-table-toolbar";
 import styles from "./data-table.module.css";
 
-/** The grid is heavy and the viewer opens without it. */
-const DataTableGrid = dynamic(() =>
-  import("./data-table-grid").then((module) => module.DataTableGrid),
-);
+const useViewConfirmation = createConfirmation("data-table-confirm");
 
 export function DataTableView({
   controller,
+  canManage,
   fileName,
   selectedElements,
   onSelect,
-  onShowSelection,
+  onShowScene,
   onClose,
 }: {
   controller: DataTablesController;
+  canManage: boolean;
   /** Suggested name of the exported file, without extension. */
   fileName: string;
   selectedElements: readonly ElementReference[];
   onSelect: (element: ElementReference) => void;
-  onShowSelection: () => void;
+  /** Set the table aside to look at the model, framing the selection if any. */
+  onShowScene: () => void;
+  /** The table was closed: the list of tables comes back. */
   onClose: () => void;
 }) {
-  const { draft, table, error } = controller;
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const confirmation = useViewConfirmation();
+  const { draft, table, error, library, loading } = controller;
+  if (!draft) return null;
+  const { definition } = draft;
+
+  function close() {
+    const leave = () => {
+      controller.close();
+      onClose();
+    };
+    if (controller.changed && canManage)
+      confirmation.ask({
+        title: "Fermer sans enregistrer ?",
+        message:
+          "Les réglages de ce tableau n’ont pas été enregistrés dans le dossier. Ils seront perdus.",
+        confirmLabel: "Fermer sans enregistrer",
+        onConfirm: leave,
+      });
+    else leave();
+  }
+
+  function remove() {
+    confirmation.ask({
+      title: "Supprimer ce tableau ?",
+      message: `« ${draft!.name} » sera retiré des tableaux du dossier pour tous ses membres. Les maquettes ne changent pas.`,
+      confirmLabel: "Supprimer",
+      onConfirm: () => controller.remove(onClose),
+    });
+  }
+
   return (
     <section
       aria-label="Tableau de données"
       className="absolute inset-0 z-30 flex min-h-0 flex-col bg-[var(--background-default-grey)]"
     >
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default-grey)] px-4 py-3">
-        <div>
-          <h2 className="mb-0 text-base">{draft?.name}</h2>
-          <span
-            className="text-xs text-[var(--text-mention-grey)]"
-            role="status"
-          >
-            {table ? countLabel(table.totals.count) : "Calcul du tableau…"}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            disabled={!selectedElements.length}
-            iconId="fr-icon-focus-3-line"
-            onClick={onShowSelection}
-            priority="tertiary no outline"
-            size="small"
-          >
-            Voir en 3D
-          </Button>
-          <Button onClick={onClose} priority="secondary" size="small">
-            Fermer
-          </Button>
-        </div>
-      </header>
-      {error ? (
-        <Alert className="m-4" description={error} severity="error" small />
-      ) : null}
-      {table ? (
-        <DataTableContent
-          onSelect={onSelect}
-          selectedElements={selectedElements}
-          table={table}
+      <DataTableHeader
+        canManage={canManage}
+        controller={controller}
+        fileName={fileName}
+        selectedCount={selectedElements.length}
+        onClose={close}
+        onRemove={remove}
+        onShowScene={onShowScene}
+      />
+      <DataTableToolbar
+        columnsOpen={columnsOpen}
+        controller={controller}
+        definition={definition}
+        selectedCount={selectedElements.length}
+        onToggleColumns={() => setColumnsOpen((open) => !open)}
+      />
+      {error || library.error ? (
+        <Alert
+          className="mx-4 mt-3"
+          description={error ?? library.error ?? ""}
+          severity="error"
+          small
         />
-      ) : (
-        <div className="flex-1" />
-      )}
-      {table ? (
-        <DataTableExport fileName={fileName} key={fileName} table={table} />
       ) : null}
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {loading ? (
+            <p className={styles.placeholder} role="status">
+              Lecture des maquettes…
+            </p>
+          ) : !table ? null : !definition.ifcClasses.length ? (
+            <p className={styles.placeholder}>
+              Choisissez au moins une catégorie d’éléments.
+            </p>
+          ) : !table.columns.length ? (
+            <p className={styles.placeholder}>
+              Ajoutez des propriétés avec le bouton « Colonnes ».
+            </p>
+          ) : !table.totals.count ? (
+            <p className={styles.placeholder}>
+              Aucun élément ne correspond. Vérifiez les catégories, les
+              maquettes et les filtres.
+            </p>
+          ) : (
+            <DataTableGrid
+              definition={definition}
+              selectedElements={selectedElements}
+              table={table}
+              onChange={controller.update}
+              onSelect={onSelect}
+            />
+          )}
+        </div>
+        {columnsOpen ? (
+          <DataTableColumns
+            controller={controller}
+            definition={definition}
+            onClose={() => setColumnsOpen(false)}
+          />
+        ) : null}
+      </div>
+      {confirmation.element}
     </section>
-  );
-}
-
-function countLabel(count: number) {
-  return `${count.toLocaleString("fr-FR")} élément${count > 1 ? "s" : ""}`;
-}
-
-function DataTableContent({
-  table,
-  selectedElements,
-  onSelect,
-}: {
-  table: DataTable;
-  selectedElements: readonly ElementReference[];
-  onSelect: (element: ElementReference) => void;
-}) {
-  if (!table.columns.length)
-    return (
-      <p className={`${styles.placeholder} flex-1`}>
-        Choisissez une catégorie, puis les propriétés à afficher.
-      </p>
-    );
-  if (!table.totals.count)
-    return (
-      <p className={`${styles.placeholder} flex-1`}>
-        Aucun élément ne correspond. Vérifiez les catégories, les maquettes et
-        les filtres.
-      </p>
-    );
-  return (
-    <DataTableGrid
-      onSelect={onSelect}
-      selectedElements={selectedElements}
-      table={table}
-    />
   );
 }

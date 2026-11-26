@@ -1,7 +1,7 @@
 import type { DataTableField } from "@mnemo/contracts/data-tables";
 
 const attributeLabels: Record<string, string> = {
-  Class: "Classe IFC",
+  Class: "Catégorie",
   CompositionType: "Composition",
   Description: "Description",
   GlobalId: "Identifiant IFC",
@@ -41,16 +41,27 @@ export function fieldLabel({ source, name }: DataTableField) {
   }
 }
 
-/** Where the field comes from, to tell homonyms apart. */
-export function fieldOrigin({ source, set }: DataTableField) {
+/** The family of a field, to browse the fields of a file. */
+export function fieldGroup({ source }: DataTableField) {
   switch (source) {
-    case "property":
-    case "quantity":
-      return set;
+    case "attribute":
+      return "Identification";
     case "location":
     case "model":
       return "Localisation";
-    default:
-      return "Attributs IFC";
+    case "material":
+    case "classification":
+      return "Matériaux et classifications";
+    case "property":
+      return "Propriétés";
+    case "quantity":
+      return "Quantités";
   }
+}
+
+/** Where the field comes from, to tell homonyms apart. */
+export function fieldOrigin(field: DataTableField) {
+  return field.source === "property" || field.source === "quantity"
+    ? `${fieldGroup(field)} · ${field.set}`
+    : fieldGroup(field);
 }

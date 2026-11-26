@@ -52,30 +52,35 @@ test("builds, exports, saves and reopens a table of rooms", async ({
     ).toBeVisible();
     await openTables();
     await page.getByRole("button", { name: "Pièces et surfaces" }).click();
-    await expect(table.getByText("4 éléments")).toBeVisible();
+    await expect(table.getByRole("status")).toHaveText(/^4 éléments/);
     await expect(
-      table.getByRole("columnheader", { name: "Surface (m²)" }),
+      table.getByRole("columnheader", { name: /Surface \(m²\)/ }),
     ).toBeVisible();
-    await expect(table.getByText("Niveau : Ground Floor (3)")).toBeVisible();
-    await expect(table.getByText("Total (4)")).toBeVisible();
+    await expect(
+      table.getByRole("button", { name: /Niveau : Ground Floor 3 éléments/ }),
+    ).toBeVisible();
+    await expect(table.locator("tfoot")).toContainText("4 éléments");
 
     // Any property of the file can become a column.
-    const search = page.getByRole("combobox", {
-      name: "Ajouter ou retirer des propriétés",
-    });
-    await search.fill("IsExternal");
-    await page.getByRole("option", { name: /^IsExternal/ }).click();
-    await search.press("Escape");
+    await table.getByRole("button", { name: /^Colonnes/ }).click();
+    await table
+      .getByRole("searchbox", { name: "Rechercher une propriété" })
+      .fill("IsExternal");
+    await table.getByRole("button", { name: /^Ajouter IsExternal/ }).click();
     await expect(
-      table.getByRole("columnheader", { name: "IsExternal" }),
+      table.getByRole("columnheader", { name: /IsExternal/ }),
     ).toBeVisible();
 
+    await table.getByRole("button", { name: "Exporter" }).click();
+    const exportDialog = page.getByRole("dialog", {
+      name: "Exporter le tableau",
+    });
     const download = page.waitForEvent("download");
-    await table.getByRole("button", { name: "Exporter en CSV" }).click();
+    await exportDialog.getByRole("button", { name: "Télécharger" }).click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/Pièces-et-surfaces\.csv$/);
     const csv = await readFile(await file.path(), "utf8");
-    const lines = csv.replace("﻿", "").split("\r\n");
+    const lines = csv.replace("\uFEFF", "").split("\r\n");
     expect(lines[0]).toBe("Niveau;Numéro;Nom;Surface (m²);IsExternal");
     expect(lines).toContain(
       "Ground Floor;1 - Living room;Living room;51,994825;Non",
@@ -83,35 +88,40 @@ test("builds, exports, saves and reopens a table of rooms", async ({
     expect(lines.at(-1)).toMatch(/^Total \(4\);;;[\d,]+;$/);
 
     // Selecting a row selects the element in the scene.
+    await table.getByRole("cell", { name: "Living room", exact: true }).click();
     await table
-      .getByRole("gridcell", { name: "Living room", exact: true })
+      .getByRole("button", { name: "Voir la sélection en 3D (1)" })
       .click();
-    await table.getByRole("button", { name: "Voir en 3D" }).click();
     await expect(table).toHaveCount(0);
     await expect(
       page.getByRole("complementary", { name: "Élément sélectionné" }),
     ).toContainText("1 - Living room");
-    await page.getByRole("button", { name: "Données", exact: true }).click();
-    await expect(table.getByText("4 éléments")).toBeVisible();
-
     await page
-      .getByRole("button", { name: "Enregistrer dans le dossier" })
+      .getByRole("button", {
+        name: "Revenir au tableau « Pièces et surfaces »",
+      })
       .click();
-    const dialog = page.getByRole("dialog", { name: "Enregistrer le tableau" });
-    await dialog.getByLabel("Nom du tableau").fill("Surfaces par niveau");
-    await dialog.getByRole("button", { name: "Enregistrer" }).click();
-    await expect(dialog).toBeHidden();
+    await expect(table.getByRole("status")).toHaveText(/^4 éléments/);
+
+    await table.getByRole("button", { name: "Renommer le tableau" }).click();
+    await table.getByLabel("Nom du tableau").fill("Surfaces par niveau");
+    await table.getByLabel("Nom du tableau").press("Enter");
+    await table.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(table.getByText("Nouveau, non enregistré")).toHaveCount(0);
+    await expect(
+      table.getByRole("button", { name: "Enregistrer" }),
+    ).toBeDisabled();
 
     // The recipe is saved; the values are computed again.
     await openTables();
-    await page.getByRole("button", { name: /Surfaces par niveau/ }).click();
-    await expect(table.getByText("4 éléments")).toBeVisible();
+    await page.getByRole("button", { name: "Surfaces par niveau" }).click();
+    await expect(table.getByRole("status")).toHaveText(/^4 éléments/);
     await expect(
-      table.getByRole("columnheader", { name: "IsExternal" }),
+      table.getByRole("columnheader", { name: /IsExternal/ }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Enregistrer dans le dossier" }),
-    ).toHaveCount(0);
+      table.getByRole("button", { name: "Enregistrer" }),
+    ).toBeDisabled();
   } finally {
     await gotoHydrated(page, href);
     page.once("dialog", (dialog) => void dialog.accept());

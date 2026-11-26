@@ -1,7 +1,6 @@
 import type { ElementValue } from "@mnemo/ifc-viewer-adapter";
 
 import {
-  summarySums,
   summaryTitle,
   type DataTable,
   type DataTableLine,
@@ -45,7 +44,7 @@ function header({ columns }: DataTable) {
 
 function lineCells(line: DataTableLine) {
   if (line.kind === "row") return line.row.values.map(cell);
-  const [firstSum, ...otherSums] = summarySums(line).map((sum) =>
+  const [firstSum, ...otherSums] = line.totals.sums.map((sum) =>
     sum ? numberCell(sum.value) : "",
   );
   const title = summaryTitle(line);

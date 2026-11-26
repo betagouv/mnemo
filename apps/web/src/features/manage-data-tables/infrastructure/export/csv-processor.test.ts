@@ -3,12 +3,30 @@ import { describe, expect, it } from "vitest";
 import type { DataTable } from "../../model/data-table";
 import { csvProcessor, toCsv } from "./csv-processor";
 
+const field = (name: string) => ({
+  source: "property" as const,
+  set: "Pset",
+  name,
+});
+
 const table: DataTable = {
   title: "Pièces",
   columns: [
-    { id: "1", label: "Nom", unit: null, numeric: false },
-    { id: "2", label: "Classée", unit: null, numeric: false },
-    { id: "3", label: "Surface", unit: "m²", numeric: true },
+    { id: "1", field: field("Nom"), label: "Nom", unit: null, numeric: false },
+    {
+      id: "2",
+      field: field("Classée"),
+      label: "Classée",
+      unit: null,
+      numeric: false,
+    },
+    {
+      id: "3",
+      field: field("Surface"),
+      label: "Surface",
+      unit: "m²",
+      numeric: true,
+    },
   ],
   lines: [
     {
@@ -22,12 +40,6 @@ const table: DataTable = {
         expressId: 2,
         values: ['Salle "A"; nord', null, 2.1000000000000001],
       },
-    },
-    {
-      kind: "subtotal",
-      level: 0,
-      label: "RDC",
-      totals: { count: 2, sums: [null, null, { value: 1236.6, filled: 2 }] },
     },
     {
       kind: "total",
@@ -57,7 +69,6 @@ describe("CSV export", () => {
       "Nom;Classée;Surface (m²)",
       "Accueil;Oui;1234,5",
       '"Salle ""A""; nord";;2,1',
-      "Sous-total RDC (2);;1236,6",
       "Total (2);;1236,6",
     ]);
   });
@@ -78,11 +89,12 @@ describe("CSV export", () => {
       lines: [
         {
           kind: "group",
+          key: '["RDC"]',
           level: 0,
+          columnId: "1",
           columnLabel: "Niveau",
           label: "RDC",
           totals,
-          closed: true,
         },
         { kind: "total", totals },
       ],

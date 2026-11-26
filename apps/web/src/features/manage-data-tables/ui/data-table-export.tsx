@@ -1,15 +1,20 @@
 "use client";
 
 import Alert from "@codegouvfr/react-dsfr/Alert";
-import Button from "@codegouvfr/react-dsfr/Button";
 import Checkbox from "@codegouvfr/react-dsfr/Checkbox";
 import Input from "@codegouvfr/react-dsfr/Input";
+import { createModal } from "@codegouvfr/react-dsfr/Modal";
 import Select from "@codegouvfr/react-dsfr/Select";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 import { dataTableProcessors } from "../infrastructure/export";
 import type { DataTable } from "../model/data-table";
-import styles from "./data-table.module.css";
+
+export const exportModal = createModal({
+  id: "data-table-export",
+  isOpenedByDefault: false,
+});
 
 const defaultFileName = "tableau";
 
@@ -38,7 +43,7 @@ export function DataTableExport({
   table: DataTable;
   fileName: string;
 }) {
-  const [name, setName] = useState(safeFileName(fileName));
+  const [name, setName] = useState<string | null>(null);
   const [includeTotals, setIncludeTotals] = useState(true);
   const [processorId, setProcessorId] = useState(dataTableProcessors[0].id);
   const [busy, setBusy] = useState(false);
@@ -46,6 +51,8 @@ export function DataTableExport({
   const processor =
     dataTableProcessors.find(({ id }) => id === processorId) ??
     dataTableProcessors[0];
+  const hasSummaries = table.lines.some((line) => line.kind === "group");
+  const shownName = name ?? safeFileName(fileName);
 
   async function exportTable() {
     setBusy(true);
@@ -53,8 +60,9 @@ export function DataTableExport({
     try {
       download(
         await processor.convert(table, { includeTotals }),
-        `${safeFileName(name)}.${processor.extension}`,
+        `${safeFileName(shownName)}.${processor.extension}`,
       );
+      exportModal.close();
     } catch (error) {
       console.error("Data table export failed", error);
       setFailed(true);
@@ -63,20 +71,38 @@ export function DataTableExport({
     }
   }
 
-  return (
-    <footer className={styles.export}>
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <exportModal.Component
+      buttons={[
+        { children: "Annuler", priority: "secondary", doClosesModal: true },
+        {
+          children: busy ? "Export en cours…" : "Télécharger",
+          disabled: busy,
+          doClosesModal: false,
+          iconId: "fr-icon-download-line",
+          onClick: () => void exportTable(),
+        },
+      ]}
+      size="small"
+      title="Exporter le tableau"
+      titleAs="h2"
+    >
+      <p className="text-sm">
+        {table.totals.count.toLocaleString("fr-FR")} éléments,{" "}
+        {table.columns.length} colonnes, tels qu’affichés. Le fichier s’ouvre
+        dans Excel ou LibreOffice.
+      </p>
       <Input
-        className="mb-0 min-w-64 flex-1"
         label="Nom du fichier"
         nativeInputProps={{
           maxLength: 100,
-          value: name,
+          value: shownName,
           onChange: (event) => setName(event.target.value),
         }}
       />
       {dataTableProcessors.length > 1 ? (
         <Select
-          className="mb-0"
           label="Format"
           nativeSelectProps={{
             value: processor.id,
@@ -91,10 +117,11 @@ export function DataTableExport({
         </Select>
       ) : null}
       <Checkbox
-        className="mb-0"
         options={[
           {
-            label: "Inclure les totaux",
+            label: hasSummaries
+              ? "Inclure les lignes de groupe et le total"
+              : "Inclure la ligne de total",
             nativeInputProps: {
               checked: includeTotals,
               onChange: (event) => setIncludeTotals(event.target.checked),
@@ -103,21 +130,14 @@ export function DataTableExport({
         ]}
         small
       />
-      <Button
-        disabled={busy || !table.columns.length || !table.totals.count}
-        iconId="fr-icon-download-line"
-        onClick={() => void exportTable()}
-      >
-        {busy ? "Export en cours…" : `Exporter en ${processor.label}`}
-      </Button>
       {failed ? (
         <Alert
-          className="w-full"
           description="L’export a échoué. Réessayez."
           severity="error"
           small
         />
       ) : null}
-    </footer>
+    </exportModal.Component>,
+    document.body,
   );
 }

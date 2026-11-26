@@ -35,6 +35,11 @@ const labels: Record<string, string> = {
   IfcWindow: "Fenêtres",
 };
 
-export function ifcClassLabel(ifcClass: string) {
-  return labels[ifcClass] ?? ifcClass.replace(/^Ifc/, "");
+/** A French name for an IFC class, optionally followed by the class itself. */
+export function ifcClassLabel(
+  ifcClass: string,
+  { withIfcName = false }: { withIfcName?: boolean } = {},
+) {
+  const label = labels[ifcClass] ?? ifcClass.replace(/^Ifc/, "");
+  return withIfcName ? `${label} (${ifcClass})` : label;
 }

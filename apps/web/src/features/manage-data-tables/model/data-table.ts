@@ -15,6 +15,7 @@ import { formatValue } from "./format-value";
 
 export type DataTableViewColumn = {
   id: string;
+  field: DataTableField;
   label: string;
   unit: string | null;
   numeric: boolean;
@@ -33,15 +34,15 @@ export type DataTableLine =
   | { kind: "row"; row: ElementRow }
   | {
       kind: "group";
+      /** Identifies the group among its parents, to fold it. */
+      key: string;
       /** 0 for the outermost group. */
       level: number;
+      columnId: string;
       columnLabel: string;
       label: string;
       totals: DataTableTotals;
-      /** No line of the group follows: its sums are shown here. */
-      closed: boolean;
     }
-  | { kind: "subtotal"; level: number; label: string; totals: DataTableTotals }
   | { kind: "total"; totals: DataTableTotals };
 
 export type DataTableSummaryLine = Exclude<DataTableLine, { kind: "row" }>;
@@ -55,6 +56,21 @@ export type DataTable = {
 };
 
 export const emptyGroupLabel = "Non renseigné";
+
+/**
+ * Column titles. Columns of the same name, such as the height of an occurrence
+ * and of its type, add the name of their Pset to be told apart.
+ */
+export function distinctLabels(
+  columns: readonly Pick<DataTableColumn, "label" | "field">[],
+) {
+  const counts = new Map<string, number>();
+  for (const { label } of columns)
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  return columns.map(({ label, field }) =>
+    counts.get(label)! > 1 && field.set ? `${label} · ${field.set}` : label,
+  );
+}
 
 /** The fields to read for a definition, without duplicates. */
 export function dataTableFields({
@@ -121,9 +137,11 @@ export function buildDataTable({
       (column) => row.values[indexOf(column.field)]!,
     ),
   }));
-  const columns = definition.columns.map(({ id, label, field }) => ({
+  const labels = distinctLabels(definition.columns);
+  const columns = definition.columns.map(({ id, field }, index) => ({
     id,
-    label,
+    field,
+    label: labels[index]!,
     ...elements.columns[indexOf(field)]!,
   }));
   const totalled = columns.map(
@@ -133,7 +151,7 @@ export function buildDataTable({
   const totals = sumRows(sorted, totalled);
   const groups = definition.groupBy.map((id) => {
     const index = definition.columns.findIndex((column) => column.id === id);
-    return { index, label: definition.columns[index]!.label };
+    return { index, id, label: labels[index]! };
   });
   const { showElements } = definition;
   return {
@@ -149,36 +167,29 @@ export function buildDataTable({
   };
 }
 
+/** Each group opens with its count and sums, then its subgroups or elements. */
 function groupLines(
   rows: ElementRow[],
-  [group, ...innerGroups]: { index: number; label: string }[],
+  [group, ...innerGroups]: { index: number; id: string; label: string }[],
   options: { totalled: boolean[]; showElements: boolean },
-  level = 0,
+  path: string[] = [],
 ): DataTableLine[] {
   if (!group)
     return options.showElements
       ? rows.map((row) => ({ kind: "row", row }))
       : [];
-  return [...groupRows(rows, group.index)].flatMap(([label, members]) => {
-    const totals = sumRows(members, options.totalled);
-    const lines = groupLines(members, innerGroups, options, level + 1);
-    const closed = !lines.length;
-    const hasSums = totals.sums.some((sum) => sum !== null);
-    return [
-      {
-        kind: "group" as const,
-        level,
-        columnLabel: group.label,
-        label,
-        totals,
-        closed,
-      },
-      ...lines,
-      ...(hasSums && !closed
-        ? [{ kind: "subtotal" as const, level, label, totals }]
-        : []),
-    ];
-  });
+  return [...groupRows(rows, group.index)].flatMap(([label, members]) => [
+    {
+      kind: "group" as const,
+      key: JSON.stringify([...path, label]),
+      level: path.length,
+      columnId: group.id,
+      columnLabel: group.label,
+      label,
+      totals: sumRows(members, options.totalled),
+    },
+    ...groupLines(members, innerGroups, options, [...path, label]),
+  ]);
 }
 
 function groupRows(rows: readonly ElementRow[], index: number) {
@@ -194,21 +205,9 @@ function groupRows(rows: readonly ElementRow[], index: number) {
 
 export function summaryTitle(line: DataTableSummaryLine) {
   const count = line.totals.count.toLocaleString("fr-FR");
-  switch (line.kind) {
-    case "group":
-      return `${line.columnLabel} : ${line.label} (${count})`;
-    case "subtotal":
-      return `Sous-total ${line.label} (${count})`;
-    case "total":
-      return `Total (${count})`;
-  }
-}
-
-/** The sums to show on a line: an open group leaves them to its subtotal. */
-export function summarySums(line: DataTableSummaryLine) {
-  return line.kind === "group" && !line.closed
-    ? line.totals.sums.map(() => null)
-    : line.totals.sums;
+  return line.kind === "group"
+    ? `${line.columnLabel} : ${line.label} (${count})`
+    : `Total (${count})`;
 }
 
 function sumRows(
