@@ -2,6 +2,7 @@
 
 import Button from "@codegouvfr/react-dsfr/Button";
 import Input from "@codegouvfr/react-dsfr/Input";
+import Tooltip from "@codegouvfr/react-dsfr/Tooltip";
 import { move } from "@dnd-kit/helpers";
 import { DragDropProvider } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
@@ -12,7 +13,11 @@ import {
   type DataTableDefinition,
 } from "@mnemo/contracts/data-tables";
 
-import { moveColumn, withColumns } from "../model/definition-edits";
+import {
+  moveColumn,
+  toggleTotal,
+  withColumns,
+} from "../model/definition-edits";
 import { fieldGroup, fieldLabel, fieldOrigin } from "../model/field-labels";
 import type { DataTablesController } from "../model/use-data-tables";
 import styles from "./data-table.module.css";
@@ -36,7 +41,10 @@ export function DataTableColumns({
   onClose: () => void;
 }) {
   const [search, setSearch] = useState("");
-  const { classes, fields, update } = controller;
+  const { classes, fields, table, update } = controller;
+  const numericIds = new Set(
+    table?.columns.filter(({ numeric }) => numeric).map(({ id }) => id),
+  );
   const { columns, ifcClasses } = definition;
   const elementCount = classes
     .filter(({ ifcClass }) => ifcClasses.includes(ifcClass))
@@ -83,9 +91,9 @@ export function DataTableColumns({
       <div className={styles.drawerBody}>
         <section aria-label="Colonnes affichées">
           <p className={styles.hint}>
-            Glissez les colonnes pour changer leur ordre. Cliquez sur l’en-tête
-            d’une colonne pour la trier ; son menu permet de la renommer, de la
-            regrouper ou de la totaliser.
+            Glissez les colonnes pour changer leur ordre. Σ affiche la somme
+            d’une colonne de nombres. Cliquez sur l’en-tête d’une colonne pour
+            la trier ; son menu permet aussi de la renommer ou de la regrouper.
           </p>
           {columns.length ? (
             <DragDropProvider
@@ -99,6 +107,11 @@ export function DataTableColumns({
                     column={column}
                     filled={filled.get(dataTableFieldKey(column.field)) ?? 0}
                     index={index}
+                    numeric={numericIds.has(column.id)}
+                    summed={definition.totals.includes(column.id)}
+                    onToggleSum={() =>
+                      update(toggleTotal(definition, column.id))
+                    }
                     isFirst={!index}
                     isLast={index === columns.length - 1}
                     key={column.id}
@@ -200,14 +213,21 @@ function SortableColumn({
   column,
   index,
   filled,
+  numeric,
+  summed,
   isFirst,
   isLast,
+  onToggleSum,
   onMove,
   onRemove,
 }: {
   column: DataTableColumn;
   index: number;
   filled: number;
+  /** Only a column of numbers has a sum. */
+  numeric: boolean;
+  summed: boolean;
+  onToggleSum: () => void;
   isFirst: boolean;
   isLast: boolean;
   onMove: (offset: -1 | 1) => void;
@@ -235,6 +255,27 @@ function SortableColumn({
         {column.label}
         <small>{filled ? origin : `${origin} · aucune valeur`}</small>
       </span>
+      <Tooltip
+        kind="hover"
+        title={
+          !numeric
+            ? "Seules les colonnes de nombres ont une somme."
+            : summed
+              ? "La somme s’affiche sur chaque groupe et sur la ligne Total. Cliquez pour la masquer."
+              : "Afficher la somme de cette colonne sur chaque groupe et sur la ligne Total."
+        }
+      >
+        <button
+          aria-label={`Somme de ${column.label}`}
+          aria-pressed={summed}
+          className={styles.sumToggle}
+          disabled={!numeric}
+          onClick={onToggleSum}
+          type="button"
+        >
+          Σ
+        </button>
+      </Tooltip>
       {/* The arrows do what the handle does, for those who cannot drag. */}
       <Button
         disabled={isFirst}

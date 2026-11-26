@@ -415,3 +415,29 @@
   font-size: 0.6875rem;
   font-weight: 400;
 }
+
+/* Σ toggle of a column: filled when the sum is shown. */
+.sumToggle {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border-action-high-blue-france);
+  color: var(--text-action-high-blue-france);
+  font-weight: 700;
+  line-height: 1;
+}
+/* DSFR paints a hovered button with --hover-tint. */
+.sumToggle:not(:disabled) {
+  --hover-tint: var(--background-default-grey-hover);
+}
+.sumToggle[aria-pressed="true"] {
+  --idle: var(--background-action-high-blue-france);
+  --hover-tint: var(--background-action-high-blue-france-hover);
+  background-color: var(--idle);
+  color: var(--text-inverted-blue-france);
+}
+.sumToggle:disabled {
+  border-color: var(--border-disabled-grey);
+  color: var(--text-disabled-grey);
+  cursor: not-allowed;
+}

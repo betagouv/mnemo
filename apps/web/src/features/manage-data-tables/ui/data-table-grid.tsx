@@ -246,21 +246,26 @@ function SummaryRow({
   );
   const span = firstSum < 0 ? columns.length : Math.max(firstSum, 1);
   const count = line.totals.count.toLocaleString("fr-FR");
+  // A short count: the title often shares a narrow column.
+  const elements = (
+    <>
+      <span aria-hidden="true">({count})</span>
+      <span className="fr-sr-only">
+        {`${count} élément${line.totals.count > 1 ? "s" : ""}`}
+      </span>
+    </>
+  );
   const title =
     line.kind === "group" ? (
       <>
         <span className={styles.groupColumn}>{line.columnLabel} :</span>{" "}
         <strong>{line.label}</strong>{" "}
-        <span className={styles.groupCount}>
-          {count} élément{line.totals.count > 1 ? "s" : ""}
-        </span>
+        <span className={styles.groupCount}>{elements}</span>
       </>
     ) : (
       <>
         <strong>Total</strong>{" "}
-        <span className={styles.groupCount}>
-          {count} élément{line.totals.count > 1 ? "s" : ""}
-        </span>
+        <span className={styles.groupCount}>{elements}</span>
       </>
     );
   return (
@@ -444,7 +449,7 @@ function HeaderCell({
           </MenuItem>
           {numeric ? (
             <MenuItem onClick={() => act(toggleTotal(definition, id))}>
-              {totalled ? "Ne plus totaliser" : "Totaliser (Σ)"}
+              {totalled ? "Masquer la somme (Σ)" : "Afficher la somme (Σ)"}
             </MenuItem>
           ) : null}
           <MenuItem

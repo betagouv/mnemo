@@ -67,7 +67,7 @@ export const dataTableTemplates: DataTableTemplate[] = [
     id: "rooms",
     name: "Pièces et surfaces",
     description:
-      "Numéro, nom et surface de chaque pièce, totalisés par niveau.",
+      "Numéro, nom et surface de chaque pièce, avec la somme par niveau.",
     ifcClasses: ["IfcSpace"],
     columns: [
       storey,
@@ -133,7 +133,7 @@ export const dataTableTemplates: DataTableTemplate[] = [
     id: "walls",
     name: "Murs",
     description:
-      "Longueurs et surfaces totalisées, porteurs et résistance au feu.",
+      "Sommes des longueurs et des surfaces, porteurs et résistance au feu.",
     ifcClasses: ["IfcWall", "IfcWallStandardCase"],
     columns: [
       storey,

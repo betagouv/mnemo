@@ -68,7 +68,7 @@ export function DataTableView({
   return (
     <section
       aria-label="Tableau de données"
-      className="absolute inset-0 z-30 flex min-h-0 flex-col bg-[var(--background-default-grey)]"
+      className="absolute inset-0 z-30 flex min-h-0 flex-col overflow-clip bg-[var(--background-default-grey)]"
     >
       <DataTableHeader
         canManage={canManage}
