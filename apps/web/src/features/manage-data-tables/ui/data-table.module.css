@@ -196,6 +196,30 @@
   padding: 0;
   border-bottom: 1px solid var(--border-default-grey);
 }
+.columnItem {
+  gap: 0.25rem;
+  background: var(--background-default-grey);
+}
+.columnItem[data-dragging] {
+  position: relative;
+  z-index: 1;
+  box-shadow: var(--raised-shadow);
+}
+.dragHandle {
+  flex: none;
+  align-self: stretch;
+  width: 1.75rem;
+  color: var(--text-mention-grey);
+  cursor: grab;
+  touch-action: none;
+}
+.dragHandle:hover {
+  color: var(--text-action-high-blue-france);
+  background: var(--background-default-grey-hover);
+}
+.dragHandle:active {
+  cursor: grabbing;
+}
 .columnName {
   display: flex;
   flex: 1;

@@ -2,9 +2,13 @@
 
 import Button from "@codegouvfr/react-dsfr/Button";
 import Input from "@codegouvfr/react-dsfr/Input";
+import { move } from "@dnd-kit/helpers";
+import { DragDropProvider } from "@dnd-kit/react";
+import { useSortable } from "@dnd-kit/react/sortable";
 import { useState } from "react";
 import {
   dataTableFieldKey,
+  type DataTableColumn,
   type DataTableDefinition,
 } from "@mnemo/contracts/data-tables";
 
@@ -79,61 +83,40 @@ export function DataTableColumns({
       <div className={styles.drawerBody}>
         <section aria-label="Colonnes affichées">
           <p className={styles.hint}>
-            Cliquez sur l’en-tête d’une colonne pour la trier ; son menu permet
-            de la renommer, de la regrouper ou de la totaliser.
+            Glissez les colonnes pour changer leur ordre. Cliquez sur l’en-tête
+            d’une colonne pour la trier ; son menu permet de la renommer, de la
+            regrouper ou de la totaliser.
           </p>
           {columns.length ? (
-            <ol className={styles.columnList}>
-              {columns.map((column, index) => {
-                const count = filled.get(dataTableFieldKey(column.field)) ?? 0;
-                return (
-                  <li className={styles.columnItem} key={column.id}>
-                    <span className={styles.columnName}>
-                      {column.label}
-                      <small>
-                        {count
-                          ? fieldOrigin(column.field)
-                          : `${fieldOrigin(column.field)} · aucune valeur`}
-                      </small>
-                    </span>
-                    <Button
-                      disabled={!index}
-                      iconId="fr-icon-arrow-up-s-line"
-                      onClick={() =>
-                        update(moveColumn(definition, column.id, -1))
-                      }
-                      priority="tertiary no outline"
-                      size="small"
-                      title={`Déplacer ${column.label} vers la gauche`}
-                    />
-                    <Button
-                      disabled={index === columns.length - 1}
-                      iconId="fr-icon-arrow-down-s-line"
-                      onClick={() =>
-                        update(moveColumn(definition, column.id, 1))
-                      }
-                      priority="tertiary no outline"
-                      size="small"
-                      title={`Déplacer ${column.label} vers la droite`}
-                    />
-                    <Button
-                      iconId="fr-icon-close-line"
-                      onClick={() =>
-                        update(
-                          withColumns(
-                            definition,
-                            columns.filter(({ id }) => id !== column.id),
-                          ),
-                        )
-                      }
-                      priority="tertiary no outline"
-                      size="small"
-                      title={`Retirer ${column.label}`}
-                    />
-                  </li>
-                );
-              })}
-            </ol>
+            <DragDropProvider
+              onDragEnd={(event) => {
+                if (!event.canceled) update({ columns: move(columns, event) });
+              }}
+            >
+              <ol className={styles.columnList}>
+                {columns.map((column, index) => (
+                  <SortableColumn
+                    column={column}
+                    filled={filled.get(dataTableFieldKey(column.field)) ?? 0}
+                    index={index}
+                    isFirst={!index}
+                    isLast={index === columns.length - 1}
+                    key={column.id}
+                    onMove={(offset) =>
+                      update(moveColumn(definition, column.id, offset))
+                    }
+                    onRemove={() =>
+                      update(
+                        withColumns(
+                          definition,
+                          columns.filter(({ id }) => id !== column.id),
+                        ),
+                      )
+                    }
+                  />
+                ))}
+              </ol>
+            </DragDropProvider>
           ) : (
             <p className={styles.hint}>Aucune colonne pour l’instant.</p>
           )}
@@ -209,5 +192,73 @@ export function DataTableColumns({
         </section>
       </div>
     </aside>
+  );
+}
+
+/** A column of the table, moved by dragging its handle or with its arrows. */
+function SortableColumn({
+  column,
+  index,
+  filled,
+  isFirst,
+  isLast,
+  onMove,
+  onRemove,
+}: {
+  column: DataTableColumn;
+  index: number;
+  filled: number;
+  isFirst: boolean;
+  isLast: boolean;
+  onMove: (offset: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  const { ref, handleRef, isDragSource } = useSortable({
+    id: column.id,
+    index,
+  });
+  const origin = fieldOrigin(column.field);
+  return (
+    <li
+      className={styles.columnItem}
+      data-dragging={isDragSource || undefined}
+      ref={ref}
+    >
+      <button
+        aria-label={`Déplacer ${column.label}`}
+        className={`ri-draggable fr-icon--sm ${styles.dragHandle}`}
+        ref={handleRef}
+        title="Glisser pour déplacer, ou Espace puis flèches"
+        type="button"
+      />
+      <span className={styles.columnName}>
+        {column.label}
+        <small>{filled ? origin : `${origin} · aucune valeur`}</small>
+      </span>
+      {/* The arrows do what the handle does, for those who cannot drag. */}
+      <Button
+        disabled={isFirst}
+        iconId="fr-icon-arrow-up-s-line"
+        onClick={() => onMove(-1)}
+        priority="tertiary no outline"
+        size="small"
+        title={`Déplacer ${column.label} vers la gauche`}
+      />
+      <Button
+        disabled={isLast}
+        iconId="fr-icon-arrow-down-s-line"
+        onClick={() => onMove(1)}
+        priority="tertiary no outline"
+        size="small"
+        title={`Déplacer ${column.label} vers la droite`}
+      />
+      <Button
+        iconId="fr-icon-close-line"
+        onClick={onRemove}
+        priority="tertiary no outline"
+        size="small"
+        title={`Retirer ${column.label}`}
+      />
+    </li>
   );
 }
