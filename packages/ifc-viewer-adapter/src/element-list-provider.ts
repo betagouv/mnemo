@@ -3,6 +3,7 @@ import {
   RelationshipType,
   type PropertySet,
   type QuantitySet,
+  type SpatialNode,
 } from "@ifc-lite/data";
 import type { ListDataProvider } from "@ifc-lite/lists";
 import {
@@ -108,21 +109,25 @@ function spatialNames(store: IfcDataStore) {
   const { spatialHierarchy } = store;
   const nameOf = (id: number | undefined) =>
     id === undefined ? "" : store.entities.getName(id);
-  const buildingOfStorey = new Map<number, number>();
-  for (const building of spatialHierarchy?.byBuilding.keys() ?? [])
-    for (const storey of store.relationships.getRelated(
-      building,
-      RelationshipType.Aggregates,
-      "forward",
-    ))
-      buildingOfStorey.set(storey, building);
+  /** The building of every spatial node, storeys and spaces included. */
+  const buildings = new Map<number, number>();
+  const visit = (node: SpatialNode, parentBuilding?: number) => {
+    const building = spatialHierarchy?.byBuilding.has(node.expressId)
+      ? node.expressId
+      : parentBuilding;
+    if (building !== undefined) buildings.set(node.expressId, building);
+    for (const child of node.children) visit(child, building);
+  };
+  if (spatialHierarchy) visit(spatialHierarchy.project);
   return {
     getStoreyName: (id: number) => nameOf(elementStorey(store, id)),
     getBuildingName: (id: number) => {
-      const storey = elementStorey(store, id);
-      return nameOf(
-        storey === undefined ? undefined : buildingOfStorey.get(storey),
-      );
+      // Elements can be contained in the building itself, outside any storey.
+      const node =
+        elementStorey(store, id) ??
+        spatialHierarchy?.elementToContainer?.get(id) ??
+        id;
+      return nameOf(buildings.get(node));
     },
   };
 }

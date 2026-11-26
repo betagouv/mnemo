@@ -56,14 +56,14 @@ export function DataTableEditor({
                 {
                   label: "Tous",
                   nativeInputProps: {
-                    checked: controller.scope === "all",
+                    checked: !controller.selection,
                     onChange: () => controller.setScope("all"),
                   },
                 },
                 {
-                  label: `Sélection (${selectedCount})`,
+                  label: `Sélection (${controller.selection?.length ?? selectedCount})`,
                   nativeInputProps: {
-                    checked: controller.scope === "selection",
+                    checked: controller.selection !== null,
                     onChange: () => controller.setScope("selection"),
                   },
                 },
@@ -106,34 +106,47 @@ function ElementPicker({
   controller: DataTablesController;
   definition: DataTableDraft["definition"];
 }) {
-  const { classes, readyModels, update } = controller;
+  const { classes, models, readyModels, update } = controller;
+  const { ifcClasses, assetIds } = definition;
+  // A choice missing from the loaded models stays an option: the picker would drop it.
+  const counts = new Map(classes.map((item) => [item.ifcClass, item.count]));
+  const classOptions = [...new Set([...counts.keys(), ...ifcClasses])];
+  const readyNames = new Map(
+    readyModels.map((model) => [model.assetId, model.fileName]),
+  );
+  const unavailable = (assetIds ?? []).filter((id) => !readyNames.has(id));
+  const modelOptions = [
+    ...[...readyNames].map(([value, label]) => ({ value, label })),
+    ...unavailable.map((value, index) => ({
+      value,
+      label:
+        models.find((model) => model.assetId === value)?.fileName ??
+        `Maquette indisponible ${index + 1}`,
+      detail: "Non chargée",
+    })),
+  ];
   return (
     <>
       <MultiSelect
         label="Catégories"
         onChange={(ifcClasses) => update({ ifcClasses })}
-        options={classes.map(({ ifcClass, count }) => ({
+        options={classOptions.map((ifcClass) => ({
           value: ifcClass,
           label: ifcClassLabel(ifcClass),
-          detail: count.toLocaleString("fr-FR"),
+          detail: (counts.get(ifcClass) ?? 0).toLocaleString("fr-FR"),
         }))}
         placeholder="Choisir une catégorie"
         showSelectedChips
-        value={definition.ifcClasses}
+        value={ifcClasses}
       />
-      {readyModels.length > 1 ? (
+      {modelOptions.length > 1 || assetIds ? (
         <MultiSelect
           label="Maquettes"
-          onChange={(assetIds) =>
-            update({ assetIds: assetIds.length ? assetIds : null })
-          }
-          options={readyModels.map(({ assetId, fileName }) => ({
-            value: assetId,
-            label: fileName,
-          }))}
+          onChange={(ids) => update({ assetIds: ids.length ? ids : null })}
+          options={modelOptions}
           placeholder="Toutes les maquettes"
           showSelectedChips
-          value={definition.assetIds ?? []}
+          value={assetIds ?? []}
         />
       ) : null}
     </>

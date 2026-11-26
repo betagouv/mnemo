@@ -8,11 +8,16 @@ import {
   type SavedDataTable,
 } from "@mnemo/contracts/data-tables";
 import type {
+  ElementReference,
   ElementTable,
   IfcViewerSnapshot,
 } from "@mnemo/ifc-viewer-adapter";
 
-import { buildDataTable, dataTableFields } from "./data-table";
+import {
+  buildDataTable,
+  dataTableFields,
+  readableDefinition,
+} from "./data-table";
 import {
   createDefinition,
   type DataTableTemplate,
@@ -32,7 +37,17 @@ export type DataTableScope = "all" | "selection";
 
 const maxSuggestions = 200;
 
-type Computed = { definition: DataTableDefinition; elements: ElementTable };
+type ReadElements = { fields: DataTableField[]; elements: ElementTable };
+
+/** The same text for the same fields, whatever their order in the table. */
+function fieldsKeyOf(definition: DataTableDefinition) {
+  return JSON.stringify(
+    dataTableFields(definition)
+      .map((field) => ({ key: dataTableFieldKey(field), field }))
+      .toSorted((left, right) => (left.key < right.key ? -1 : 1))
+      .map(({ field }) => field),
+  );
+}
 
 export function useDataTables({
   getViewer,
@@ -50,8 +65,11 @@ export function useDataTables({
 }) {
   const library = useSavedDataTables(projectId, initial);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [scope, setScope] = useState<DataTableScope>("all");
-  const [computed, setComputed] = useState<Computed | null>(null);
+  // Frozen when the scope is chosen: clicking a row changes the scene selection.
+  const [selection, setSelection] = useState<
+    readonly ElementReference[] | null
+  >(null);
+  const [read, setRead] = useState<ReadElements | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const readyModels = useMemo(
@@ -82,34 +100,19 @@ export function useDataTables({
         : [],
     [getViewer, readyKey, ifcClasses, assetIds],
   );
-  const selection = scope === "selection" ? snapshot.selectedElements : null;
-  const selectionKey = selection
-    ?.map(({ assetId, expressId }) => `${assetId}:${expressId}`)
-    .join(" ");
+  // Filters, sorting, groups and names apply to the elements already read.
+  const fieldsKey = definition ? fieldsKeyOf(definition) : null;
 
   useEffect(() => {
     const viewer = getViewer();
-    if (!definition || !viewer || !readyKey) return;
+    if (!ifcClasses || fieldsKey === null || !viewer || !readyKey) return;
     let stale = false;
-    const elements = selectionKey
-      ?.split(" ")
-      .filter(Boolean)
-      .map((key) => {
-        const [assetId, expressId] = key.split(":");
-        return { assetId: assetId!, expressId: Number(expressId) };
-      });
+    const fields = JSON.parse(fieldsKey) as DataTableField[];
     viewer.elementTables
-      .read(
-        {
-          ifcClasses: definition.ifcClasses,
-          assetIds: definition.assetIds,
-          elements,
-        },
-        dataTableFields(definition),
-      )
-      .then((read) => {
+      .read({ ifcClasses, assetIds, elements: selection ?? undefined }, fields)
+      .then((elements) => {
         if (stale) return;
-        setComputed({ definition, elements: read });
+        setRead({ fields, elements });
         setError(null);
       })
       .catch((cause: unknown) => {
@@ -120,46 +123,49 @@ export function useDataTables({
     return () => {
       stale = true;
     };
-  }, [getViewer, readyKey, definition, selectionKey]);
+  }, [getViewer, readyKey, ifcClasses, assetIds, fieldsKey, selection]);
 
   const storeys = useMemo(
-    () => [
-      ...new Set(
-        readyModels
-          .flatMap((model) => model.catalog?.storeys ?? [])
-          .toSorted(
-            (left, right) => (left.elevation ?? 0) - (right.elevation ?? 0),
-          )
-          .map((storey) => storey.name),
-      ),
-    ],
-    [readyModels],
+    () => (readyKey ? (getViewer()?.elementTables.storeys() ?? []) : []),
+    [getViewer, readyKey],
   );
   const title = draft?.name ?? "";
   const table = useMemo(
-    () => (computed ? buildDataTable({ title, storeys, ...computed }) : null),
-    [computed, storeys, title],
+    () =>
+      read && definition
+        ? buildDataTable({
+            title,
+            storeys,
+            definition: readableDefinition(definition, read.fields),
+            ...read,
+          })
+        : null,
+    [read, definition, storeys, title],
   );
 
   /** Distinct values of a field, to suggest in a filter. */
   function valuesOf(field: DataTableField) {
-    if (!computed) return [];
+    if (!read) return [];
     const key = dataTableFieldKey(field);
-    const index = dataTableFields(computed.definition).findIndex(
+    const index = read.fields.findIndex(
       (item) => dataTableFieldKey(item) === key,
     );
     if (index < 0) return [];
-    const values = computed.elements.rows.map((row) =>
+    const values = read.elements.rows.map((row) =>
       formatValue(row.values[index]!),
     );
     return [...new Set(values)].filter(Boolean).slice(0, maxSuggestions);
   }
 
   function start(next: Draft) {
-    setComputed(null);
+    setRead(null);
     setError(null);
-    setScope("all");
+    setSelection(null);
     setDraft(next);
+  }
+
+  function setScope(scope: DataTableScope) {
+    setSelection(scope === "selection" ? snapshot.selectedElements : null);
   }
 
   function create(template: DataTableTemplate | null) {
@@ -215,9 +221,11 @@ export function useDataTables({
     classes,
     fields,
     readyModels,
-    table: draft ? table : null,
+    models: snapshot.models,
+    table,
     error,
-    scope,
+    /** Null reads every element. */
+    selection,
     setScope,
     valuesOf,
     create,

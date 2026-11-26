@@ -56,8 +56,12 @@ export function toCsv(
   table: DataTable,
   { includeTotals }: DataTableExportOptions,
 ) {
+  // Without elements, the groups are the content of the table.
+  const content = table.lines.some((line) => line.kind === "row")
+    ? "row"
+    : "group";
   const lines = table.lines.filter(
-    (line) => includeTotals || line.kind === "row",
+    (line) => includeTotals || line.kind === content,
   );
   return [header(table), ...lines.map(lineCells)]
     .map((cells) => cells.join(delimiter))

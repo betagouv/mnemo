@@ -46,7 +46,10 @@ export type ElementTable = {
   rows: ElementRow[];
 };
 
-type ElementModel = Pick<LoadedIfcModel, "assetId" | "store" | "bimIndex">;
+type ElementModel = Pick<
+  LoadedIfcModel,
+  "assetId" | "store" | "bimIndex" | "sceneElevation"
+>;
 
 type ElementTableHost = {
   models: () => Iterable<ElementModel>;
@@ -83,6 +86,25 @@ export class ElementTables {
       for (const [ifcClass, ids] of idsByClass)
         counts.set(ifcClass, (counts.get(ifcClass) ?? 0) + ids.length);
     return [...counts].map(([ifcClass, count]) => ({ ifcClass, count }));
+  }
+
+  /** Storey names from bottom to top. Models are compared on the scene's axis. */
+  storeys(): string[] {
+    const storeys = [...this.host.models()].flatMap(
+      ({ bimIndex, sceneElevation }) =>
+        bimIndex.catalog.storeys.map(({ name, elevation }) => ({
+          name,
+          elevation: elevation === null ? null : sceneElevation(elevation),
+        })),
+    );
+    const sorted = storeys.toSorted((left, right) => {
+      if (left.elevation === null || right.elevation === null)
+        return (
+          Number(left.elevation === null) - Number(right.elevation === null)
+        );
+      return left.elevation - right.elevation;
+    });
+    return [...new Set(sorted.map(({ name }) => name))];
   }
 
   /**
@@ -127,7 +149,11 @@ export class ElementTables {
       columns: fields.map((_, index) =>
         describeColumn(
           rows.map((row) => row.values[index]!),
-          parts.map((part) => part.units[index]!.symbol),
+          parts
+            .filter((part) =>
+              part.rows.some((row) => row.values[index] !== null),
+            )
+            .map((part) => part.units[index]!.symbol),
         ),
       ),
       rows,
@@ -231,7 +257,7 @@ function tableValue(value: ElementValue, scale: number): ElementValue {
   return value === "" ? null : value;
 }
 
-/** A unit is shown only when every model agrees on it. */
+/** A unit is shown only when every model that has values agrees on it. */
 function describeColumn(
   values: readonly ElementValue[],
   symbols: readonly (string | null)[],

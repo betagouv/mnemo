@@ -5,7 +5,7 @@ import type {
 } from "@mnemo/ifc-viewer-adapter";
 
 export type DataTableViewer = {
-  elementTables: Pick<ElementTables, "classes" | "fields" | "read">;
+  elementTables: Pick<ElementTables, "classes" | "fields" | "read" | "storeys">;
 } & Pick<IfcViewerController, "selectModelEntity" | "frameSelection">;
 
 export type { ElementReference };

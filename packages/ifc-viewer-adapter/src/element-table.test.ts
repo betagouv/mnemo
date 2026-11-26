@@ -31,7 +31,15 @@ const external: DataTableField = {
 };
 
 /** A storey with sixty doors. Only the last one has a heritage property. */
-async function model(assetId: string, millimetres: boolean) {
+async function model(
+  assetId: string,
+  millimetres: boolean,
+  {
+    upperStorey = "R+1",
+    heightSet = "BaseQuantities",
+    sceneElevation = (elevation: number) => elevation,
+  } = {},
+) {
   const metre = millimetres ? 1000 : 1;
   const guid = (id: number) => `'${String(id).padStart(22, "0")}'`;
   const doors = Array.from({ length: 60 }, (_, index) => 100 + index);
@@ -49,6 +57,10 @@ async function model(assetId: string, millimetres: boolean) {
     `#10=IFCRELAGGREGATES(${guid(10)},$,$,$,#5,(#9));`,
     `#11=IFCFURNITURE(${guid(11)},$,'Banc',$,$,$,$,$,$);`,
     `#12=IFCRELCONTAINEDINSPATIALSTRUCTURE(${guid(12)},$,$,$,(#11),#9);`,
+    `#13=IFCROOF(${guid(13)},$,'Toiture',$,$,$,$,$,$);`,
+    `#14=IFCRELCONTAINEDINSPATIALSTRUCTURE(${guid(14)},$,$,$,(#13),#4);`,
+    `#15=IFCBUILDINGSTOREY(${guid(15)},$,'${upperStorey}',$,$,$,$,$,$,${3 * metre}.);`,
+    `#16=IFCRELAGGREGATES(${guid(16)},$,$,$,#4,(#15));`,
     ...doors.map(
       (id) =>
         `#${id}=IFCDOOR(${guid(id)},$,'Porte ${id}',$,$,$,$,$,${2 * metre}.,${(0.9 * metre).toFixed(1)},$,$,$);`,
@@ -61,7 +73,7 @@ async function model(assetId: string, millimetres: boolean) {
     `#205=IFCPROPERTYSET(${guid(205)},$,'Patrimoine',$,(#204));`,
     `#206=IFCRELDEFINESBYPROPERTIES(${guid(206)},$,$,$,(#159),#205);`,
     `#207=IFCQUANTITYLENGTH('Height',$,$,${2 * metre}.,$);`,
-    `#208=IFCELEMENTQUANTITY(${guid(208)},$,'BaseQuantities',$,$,(#207));`,
+    `#208=IFCELEMENTQUANTITY(${guid(208)},$,'${heightSet}',$,$,(#207));`,
     `#209=IFCRELDEFINESBYPROPERTIES(${guid(209)},$,$,$,(${refs}),#208);`,
   ];
   const source = new TextEncoder().encode(
@@ -74,7 +86,12 @@ async function model(assetId: string, millimetres: boolean) {
     ].join("\n"),
   );
   const store = await new IfcParser().parseColumnar(source.buffer);
-  return { assetId, store, bimIndex: createIfcBimIndex(store, []) };
+  return {
+    assetId,
+    store,
+    bimIndex: createIfcBimIndex(store, []),
+    sceneElevation,
+  };
 }
 
 function tables(...models: Awaited<ReturnType<typeof model>>[]) {
@@ -92,10 +109,11 @@ it("lists elements without geometry and leaves the spatial structure out", async
     expect.arrayContaining([
       { ifcClass: "IfcDoor", count: 60 },
       { ifcClass: "IfcFurniture", count: 1 },
+      { ifcClass: "IfcRoof", count: 1 },
       { ifcClass: "IfcSpace", count: 1 },
     ]),
   );
-  expect(elements.classes(null)).toHaveLength(3);
+  expect(elements.classes(null)).toHaveLength(4);
 });
 
 it("gives furniture the storey of its room, as the model tree does", async () => {
@@ -108,6 +126,43 @@ it("gives furniture the storey of its room, as the model tree does", async () =>
   const index = createIfcBimIndex(loaded.store, [11]);
   expect(index.getElement(11)?.storeyId).toBe(5);
   expect(index.findIds({ storeyIds: [5] })).toEqual([11]);
+});
+
+it("names the building of elements inside and outside storeys", async () => {
+  const building: DataTableField = {
+    source: "location",
+    set: "",
+    name: "Building",
+  };
+  const table = await tables(await model("a", false)).read(
+    { ifcClasses: ["IfcRoof", "IfcFurniture", "IfcSpace"], assetIds: null },
+    [building, storey],
+  );
+  expect(table.rows.map(({ values }) => values)).toEqual([
+    ["Aile nord", null],
+    ["Aile nord", "RDC"],
+    ["Aile nord", "RDC"],
+  ]);
+});
+
+it("orders the storeys of every model by their height in the scene", async () => {
+  const elements = tables(
+    await model("a", false),
+    await model("b", false, {
+      upperStorey: "Sous-sol",
+      sceneElevation: (elevation) => elevation - 6,
+    }),
+  );
+  expect(elements.storeys()).toEqual(["RDC", "Sous-sol", "R+1"]);
+});
+
+it("keeps the unit when a model has no value", async () => {
+  const table = await tables(
+    await model("a", false),
+    await model("b", false, { heightSet: "Autre" }),
+  ).read(doors, [height]);
+  expect(table.rows).toHaveLength(120);
+  expect(table.columns).toEqual([{ numeric: true, unit: "m" }]);
 });
 
 it("finds a property carried by the last element only", async () => {
@@ -194,6 +249,12 @@ it("reads the models that the server processed", async () => {
           name: "Porte",
           has_geometry: true,
         },
+        {
+          entity_id: 7,
+          type_name: "IFCCURTAINWALL",
+          name: "Façade",
+          has_geometry: false,
+        },
       ]),
       propertySets: new Map([
         [
@@ -235,6 +296,11 @@ it("reads the models that the server processed", async () => {
           related_id: 3,
         },
         {
+          rel_type: "IFCRELCONTAINEDINSPATIALSTRUCTURE",
+          relating_id: 2,
+          related_id: 7,
+        },
+        {
           rel_type: "IFCRELDEFINESBYPROPERTIES",
           relating_id: 4,
           related_id: 3,
@@ -259,11 +325,20 @@ it("reads the models that the server processed", async () => {
     3,
     0.001,
   );
-  const table = await tables({
+  const elements = tables({
     assetId: "server",
     store,
     bimIndex: createIfcBimIndex(store, [3]),
-  }).read(doors, [
+    sceneElevation: (elevation) => elevation,
+  });
+  const curtainWalls = await elements.read(
+    { ifcClasses: ["IfcCurtainWall"], assetIds: null },
+    [name, storey],
+  );
+  expect(curtainWalls.rows.map(({ values }) => values)).toEqual([
+    ["Façade", "R+1"],
+  ]);
+  const table = await elements.read(doors, [
     storey,
     height,
     { source: "material", set: "", name: "" },

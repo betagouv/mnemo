@@ -68,6 +68,31 @@ describe("CSV export", () => {
     );
   });
 
+  it("keeps the groups of a summary without the totals", () => {
+    const totals = {
+      count: 2,
+      sums: [null, null, { value: 1236.6, filled: 2 }],
+    };
+    const summary: DataTable = {
+      ...table,
+      lines: [
+        {
+          kind: "group",
+          level: 0,
+          columnLabel: "Niveau",
+          label: "RDC",
+          totals,
+          closed: true,
+        },
+        { kind: "total", totals },
+      ],
+    };
+    expect(toCsv(summary, { includeTotals: false }).split("\r\n")).toEqual([
+      "Nom;Classée;Surface (m²)",
+      "Niveau : RDC (2);;1236,6",
+    ]);
+  });
+
   it("never lets a property value run as a formula", () => {
     expect(singleCell('=HYPERLINK("http://a")')).toBe(
       '"\'=HYPERLINK(""http://a"")"',

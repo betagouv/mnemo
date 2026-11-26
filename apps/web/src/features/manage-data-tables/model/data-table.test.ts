@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildDataTable,
   dataTableFields,
+  readableDefinition,
   summarySums,
   summaryTitle,
   type DataTable,
@@ -78,6 +79,7 @@ function build(update: Partial<DataTableDefinition> = {}) {
   return buildDataTable({
     title: "Pièces",
     definition: definition(update),
+    fields: [storey, service, area],
     elements: rooms,
     storeys: ["RDC", "R+1", "R+10"],
   });
@@ -176,6 +178,73 @@ describe("data tables", () => {
     expect(matching({ operator: "contains", value: "comm" }, service)).toBe(2);
   });
 
+  it("finds a number as it is displayed or as the file computes it", () => {
+    const count = (
+      values: number[],
+      operator: "equals" | "notEquals",
+      value: string,
+    ) =>
+      buildDataTable({
+        title: "Pièces",
+        definition: definition({
+          columns: [{ id: areaId, field: area, label: "Surface" }],
+          filters: [{ id: filterId, field: area, operator, value }],
+        }),
+        fields: [area],
+        elements: {
+          columns: [{ numeric: true, unit: "m²" }],
+          rows: values.map((number, index) => ({
+            assetId: "a",
+            expressId: index,
+            values: [number],
+          })),
+        },
+        storeys: [],
+      }).totals.count;
+    expect(count([51.994825, 52.1], "equals", "51,99")).toBe(1);
+    expect(count([51.994825, 52.1], "notEquals", "51,99")).toBe(1);
+    expect(count([0.1 + 0.2], "equals", "0,3")).toBe(1);
+    expect(count([51.994825, 51.991], "equals", "51,994825")).toBe(1);
+    expect(count([0.0015, 0.002], "equals", "0,0015")).toBe(1);
+    expect(count([12], "equals", "")).toBe(0);
+  });
+
+  it("shows the fields already read, in any order, until the others are", () => {
+    const complete = definition({
+      groupBy: [storeyId, serviceId],
+      sort: { columnId: serviceId, direction: "asc" },
+      filters: [
+        { id: filterId, field: service, operator: "notEmpty", value: "" },
+      ],
+    });
+    expect(readableDefinition(complete, [area, service, storey])).toEqual(
+      complete,
+    );
+    const partial = readableDefinition(complete, [area, storey]);
+    expect(partial.columns.map(({ id }) => id)).toEqual([storeyId, areaId]);
+    expect(partial).toMatchObject({
+      filters: [],
+      groupBy: [storeyId],
+      sort: null,
+      totals: [areaId],
+    });
+    const table = buildDataTable({
+      title: "Pièces",
+      definition: partial,
+      fields: [area, storey],
+      elements: {
+        columns: [
+          { numeric: true, unit: "m²" },
+          { numeric: false, unit: null },
+        ],
+        rows: [{ assetId: "a", expressId: 1, values: [12, "RDC"] }],
+      },
+      storeys: [],
+    });
+    expect(table.columns.map(({ unit }) => unit)).toEqual([null, "m²"]);
+    expect(table.totals.sums).toEqual([null, { value: 12, filled: 1 }]);
+  });
+
   it("filters on a field that is not a column", () => {
     const withoutService = definition({
       columns: [
@@ -190,6 +259,7 @@ describe("data tables", () => {
     const table = buildDataTable({
       title: "Pièces",
       definition: withoutService,
+      fields: [storey, area, service],
       elements: {
         columns: [
           { numeric: false, unit: null },

@@ -25,6 +25,20 @@ const propertyRelations = new Set([
   "TYPEHASPROPERTYSETS",
 ]);
 
+const placementRelations = new Set([
+  "IFCRELAGGREGATES",
+  "IFCRELCONTAINEDINSPATIALSTRUCTURE",
+]);
+
+/** Spatial nodes, and elements placed in them even without geometry of their own. */
+function placedIds({ spatialHierarchy, relationships }: DataModel) {
+  const ids = new Set(spatialHierarchy.nodes.map((node) => node.entity_id));
+  for (const { rel_type, relating_id, related_id } of relationships)
+    if (placementRelations.has(rel_type.toUpperCase()))
+      ids.add(relating_id).add(related_id);
+  return ids;
+}
+
 function quantityType(value: string): QuantityType {
   const normalized = value.replace(/^IfcQuantity/i, "").toLowerCase();
   switch (normalized) {
@@ -68,11 +82,9 @@ export function createServerDataStore(
       : "IFC4";
   const columns = data.entities.columns;
   // Avoid duplicating millions of STEP primitives from the columnar server
-  // model into a second JS Map. The viewer indexes only renderable and spatial
+  // model into a second JS Map. The viewer indexes only renderable and placed
   // entities; detailed metadata remains available in the server model.
-  const spatialIds = new Set(
-    data.spatialHierarchy.nodes.map((node) => node.entity_id),
-  );
+  const placed = placedIds(data);
   const entities: Array<{
     expressId: number;
     type: string;
@@ -83,7 +95,7 @@ export function createServerDataStore(
   for (let index = 0; index < columns.count; index += 1) {
     const expressId = columns.expressId[index];
     const hasGeometry = Boolean(columns.hasGeometry[index]);
-    if (!hasGeometry && !spatialIds.has(expressId)) continue;
+    if (!hasGeometry && !placed.has(expressId)) continue;
     entities.push({
       expressId,
       type: columns.typeName[index] ?? "IfcEntity",

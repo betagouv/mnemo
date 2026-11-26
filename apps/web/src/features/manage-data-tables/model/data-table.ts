@@ -69,24 +69,44 @@ export function dataTableFields({
   ];
 }
 
+/** The part of a definition that these fields can show, until the others are read. */
+export function readableDefinition(
+  definition: DataTableDefinition,
+  fields: readonly DataTableField[],
+): DataTableDefinition {
+  const known = new Set(fields.map(dataTableFieldKey));
+  const isKnown = ({ field }: { field: DataTableField }) =>
+    known.has(dataTableFieldKey(field));
+  const columns = definition.columns.filter(isKnown);
+  const ids = new Set(columns.map(({ id }) => id));
+  const { sort } = definition;
+  return {
+    ...definition,
+    columns,
+    filters: definition.filters.filter(isKnown),
+    groupBy: definition.groupBy.filter((id) => ids.has(id)),
+    sort: sort && ids.has(sort.columnId) ? sort : null,
+    totals: definition.totals.filter((id) => ids.has(id)),
+  };
+}
+
 export function buildDataTable({
   title,
   definition,
+  fields,
   elements,
   storeys,
 }: {
   title: string;
   definition: DataTableDefinition;
-  /** Read with `dataTableFields(definition)`. */
+  /** The fields read in `elements`, including every field of the definition. */
+  fields: readonly DataTableField[];
   elements: ElementTable;
   /** Storey names from bottom to top. */
   storeys: readonly string[];
 }): DataTable {
   const indexes = new Map(
-    dataTableFields(definition).map((field, index) => [
-      dataTableFieldKey(field),
-      index,
-    ]),
+    fields.map((field, index) => [dataTableFieldKey(field), index]),
   );
   const indexOf = (field: DataTableField) =>
     indexes.get(dataTableFieldKey(field))!;
@@ -291,8 +311,19 @@ function matchesFilter(
 }
 
 function equalsText(value: ElementValue, expected: string) {
-  if (typeof value === "number") return value === parseNumber(expected);
+  if (typeof value === "number")
+    return equalsNumber(value, parseNumber(expected));
   return collator.compare(formatValue(value), expected.trim()) === 0;
+}
+
+/** A number may be given as it is displayed, or more precisely. */
+function equalsNumber(value: number, expected: number) {
+  const tolerance = 1e-9 * Math.max(1, Math.abs(expected));
+  if (Math.abs(value - expected) <= tolerance) return true;
+  const displayed = formatValue(expected);
+  return (
+    parseNumber(displayed) === expected && formatValue(value) === displayed
+  );
 }
 
 function parseNumber(text: string) {
