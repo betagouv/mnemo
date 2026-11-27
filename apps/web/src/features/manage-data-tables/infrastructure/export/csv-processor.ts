@@ -5,11 +5,12 @@ import {
   type DataTable,
   type DataTableLine,
 } from "../../model/data-table";
-import { formatValue } from "../../model/format-value";
+import { displayValue } from "../../model/display-value";
 import type {
   DataTableExportOptions,
   DataTableProcessor,
 } from "./data-table-processor";
+import { exportedLines } from "./exported-lines";
 
 // French Excel expects a semicolon, a decimal comma and a byte order mark.
 const delimiter = ";";
@@ -30,10 +31,10 @@ function numberCell(value: number) {
   return String(Number(value.toFixed(maxDecimals))).replace(".", ",");
 }
 
-function cell(value: ElementValue) {
+function cell(column: DataTable["columns"][number], value: ElementValue) {
   return typeof value === "number"
     ? numberCell(value)
-    : textCell(formatValue(value));
+    : textCell(displayValue(column, value));
 }
 
 function header({ columns }: DataTable) {
@@ -42,8 +43,9 @@ function header({ columns }: DataTable) {
   );
 }
 
-function lineCells(line: DataTableLine) {
-  if (line.kind === "row") return line.row.values.map(cell);
+function lineCells({ columns }: DataTable, line: DataTableLine) {
+  if (line.kind === "row")
+    return line.row.values.map((value, index) => cell(columns[index]!, value));
   const [firstSum, ...otherSums] = line.totals.sums.map((sum) =>
     sum ? numberCell(sum.value) : "",
   );
@@ -51,18 +53,11 @@ function lineCells(line: DataTableLine) {
   return [textCell(firstSum ? `${title} = ${firstSum}` : title), ...otherSums];
 }
 
-export function toCsv(
-  table: DataTable,
-  { includeTotals }: DataTableExportOptions,
-) {
-  // Without elements, the groups are the content of the table.
-  const content = table.lines.some((line) => line.kind === "row")
-    ? "row"
-    : "group";
-  const lines = table.lines.filter(
-    (line) => includeTotals || line.kind === content,
-  );
-  return [header(table), ...lines.map(lineCells)]
+export function toCsv(table: DataTable, options: DataTableExportOptions) {
+  return [
+    header(table),
+    ...exportedLines(table, options).map((line) => lineCells(table, line)),
+  ]
     .map((cells) => cells.join(delimiter))
     .join(lineBreak);
 }

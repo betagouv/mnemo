@@ -75,6 +75,7 @@ test("builds, exports, saves and reopens a table of rooms", async ({
     const exportDialog = page.getByRole("dialog", {
       name: "Exporter le tableau",
     });
+    await exportDialog.getByLabel("Format").selectOption("csv");
     const download = page.waitForEvent("download");
     await exportDialog.getByRole("button", { name: "Télécharger" }).click();
     const file = await download;
