@@ -101,9 +101,7 @@ export function DataTableView({
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {loading ? (
-            <p className={styles.placeholder} role="status">
-              Lecture des maquettes…
-            </p>
+            <p className={styles.placeholder}>Lecture des maquettes…</p>
           ) : !table ? null : !definition.ifcClasses.length ? (
             <p className={styles.placeholder}>
               Choisissez au moins une catégorie d’éléments.

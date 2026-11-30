@@ -165,6 +165,7 @@ function TableName({
           type="button"
         >
           {name}
+          <span className="fr-sr-only"> (renommer le tableau)</span>
           <span aria-hidden="true" className="fr-icon-edit-line fr-icon--sm" />
         </button>
       </h2>
