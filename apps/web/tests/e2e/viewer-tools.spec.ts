@@ -208,3 +208,69 @@ test("uses contextual panels without empty properties or unavailable tools", asy
     await expect(page).toHaveURL(/\/projets$/);
   }
 });
+
+test("hides the site header and footer while the viewer is full screen", async ({
+  page,
+}) => {
+  const name = `Viewer plein écran ${Date.now()}`;
+  await gotoHydrated(page, "/projets");
+  await page.getByRole("button", { name: "Nouveau dossier" }).click();
+  await page.getByLabel("Titre du dossier").fill(name);
+  await page.getByRole("button", { name: "Créer le dossier" }).click();
+  const href = await page
+    .getByRole("link", { name, exact: true })
+    .getAttribute("href");
+  if (!href) throw new Error("Missing project URL");
+  try {
+    await gotoHydrated(page, `${href}/viewer`);
+    const tools = page.getByRole("group", { name: "Outils de la visionneuse" });
+    const scene = page.getByRole("region", {
+      name: "Visionneuse 3D du projet",
+    });
+    const canvas = page.locator('canvas[aria-label^="Vue 3D"]');
+    const original = await canvas.elementHandle();
+    const header = page.getByRole("banner");
+    const footer = page.getByRole("contentinfo");
+    await expect(header).toBeVisible();
+    await expect(footer).toBeVisible();
+
+    await tools.getByRole("button", { name: "Plein écran" }).click();
+    await expect(
+      tools.getByRole("button", { name: "Quitter le plein écran" }),
+    ).toBeVisible();
+    await expect(header).toBeHidden();
+    await expect(footer).toBeHidden();
+    await expect
+      .poll(async () => {
+        const bounds = (await scene.boundingBox())!;
+        return [bounds.y, bounds.y + bounds.height];
+      })
+      .toEqual([0, page.viewportSize()!.height]);
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(
+        (value) =>
+          document.documentElement.setAttribute("data-fr-theme", value),
+        theme,
+      );
+      await page.screenshot({
+        path: test.info().outputPath(`viewer-fullscreen-${theme}.png`),
+      });
+    }
+
+    await tools.getByRole("button", { name: "Quitter le plein écran" }).click();
+    await expect(header).toBeVisible();
+    await expect(footer).toBeVisible();
+    await expect(
+      tools.getByRole("button", { name: "Plein écran" }),
+    ).toBeVisible();
+    expect(
+      await canvas.evaluate((node, prior) => node === prior, original),
+    ).toBe(true);
+  } finally {
+    await gotoHydrated(page, href);
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "Modifier le dossier" }).click();
+    await page.getByRole("button", { name: "Supprimer le dossier" }).click();
+    await expect(page).toHaveURL(/\/projets$/);
+  }
+});
