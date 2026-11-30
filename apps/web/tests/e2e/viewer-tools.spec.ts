@@ -45,6 +45,7 @@ test("uses contextual panels without empty properties or unavailable tools", asy
       "Mesures",
       "Filtres IFC",
       "Remarques BCF",
+      "Données",
       "Autres outils",
     ];
     for (const [index, label] of order.entries()) {

@@ -174,6 +174,7 @@ export function DataTableColumns({
                             ]),
                           )
                         }
+                        aria-label={`Ajouter ${label} (${origin}), renseigné pour ${count.toLocaleString("fr-FR")} éléments sur ${elementCount.toLocaleString("fr-FR")}`}
                         title={`Ajouter ${label} (${origin})`}
                         type="button"
                       >
