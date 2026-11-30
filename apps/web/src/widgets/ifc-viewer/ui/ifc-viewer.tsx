@@ -398,6 +398,7 @@ export function ProjectViewer({
           snapshot.pointClouds.some((cloud) => cloud.pointCount > 0) ? (
             <ViewCube
               getViewer={getViewer}
+              north={snapshot.north}
               phase={snapshot.phase}
               projectId={projectId}
             />

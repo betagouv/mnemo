@@ -1,4 +1,9 @@
-import type { MeshData, SpatialFrameOffset } from "@ifc-lite/geometry";
+import {
+  applySpatialPlacement,
+  type MeshData,
+  type SpatialAffineTransform,
+  type SpatialFrameOffset,
+} from "@ifc-lite/geometry";
 import type {
   MapReference,
   ProjectMapReference,
@@ -14,12 +19,14 @@ import {
   interpretReference,
   isAtMapPosition,
   mapFrame,
+  mapPosition,
   modelCenter,
   sameLabel,
   type IfcPositioningIssue,
   type ModelAlignment,
   type Point,
 } from "./model-alignment";
+import { findSceneNorth, type SceneNorth } from "./scene-north";
 
 export type ProjectFrameOptions = {
   /** The frame persisted with the project, if any. */
@@ -54,8 +61,12 @@ export class ProjectFrame {
   private readonly pin: NonNullable<ProjectFrameOptions["pin"]>;
   private readonly localCenters: Point[] = [];
   private readonly unknownGrids: MapReference[] = [];
+  private northLocated = false;
 
-  constructor(options: ProjectFrameOptions = {}) {
+  constructor(
+    options: ProjectFrameOptions = {},
+    private readonly onNorth: (north: SceneNorth) => void = () => undefined,
+  ) {
     this.reference = options.reference ?? null;
     this.pin = options.pin ?? (async (candidate) => candidate);
   }
@@ -90,12 +101,28 @@ export class ProjectFrame {
       this.reference.assetId === input.assetId
         ? { transform: null, issues: [] }
         : await alignModel(reference, this.reference, center);
+    this.locateNorth(alignment.transform, center);
     return assumed
       ? {
           ...alignment,
           issues: [...alignment.issues, "assumed-map-coordinates"],
         }
       : alignment;
+  }
+
+  /** North is located once, at the first model placed in the project frame. */
+  private locateNorth(transform: SpatialAffineTransform | null, center: Point) {
+    if (this.northLocated || !this.reference) return;
+    const projectCenter = transform
+      ? applySpatialPlacement(transform, ...center)
+      : center;
+    const position = mapPosition(this.reference, projectCenter);
+    if (!position) return;
+    this.northLocated = true;
+    void findSceneNorth(this.reference, [position[0], position[1]]).then(
+      this.onNorth,
+      () => undefined,
+    );
   }
 
   private keepAuthored(

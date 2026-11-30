@@ -207,4 +207,22 @@ describe("project frame", () => {
     expect(issues).toEqual(["unknown-crs"]);
     expect(applySpatialPlacement(transform!, 0, 0, 0)[0]).toBe(30);
   });
+
+  it("reports geographic north once a model is placed in the frame", async () => {
+    const onNorth = vi.fn();
+    const frame = new ProjectFrame({}, onNorth);
+    await frame.position(model(1, null));
+    expect(onNorth).not.toHaveBeenCalled();
+    await frame.position(
+      model(2, georeference(undefined, { xAxisAbscissa: 0, xAxisOrdinate: 1 })),
+    );
+    await vi.waitFor(() => expect(onNorth).toHaveBeenCalledOnce());
+    const [north] = onNorth.mock.calls[0]!;
+    expect(north.kind).toBe("geographic");
+    // A frame turned 90° counterclockwise sees grid north along its +X axis.
+    expect((Math.atan2(north.x, north.y) * 180) / Math.PI).toBeCloseTo(
+      90.47165,
+      3,
+    );
+  });
 });

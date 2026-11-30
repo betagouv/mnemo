@@ -166,7 +166,9 @@ export class IfcViewerController {
       renderer: this.renderer,
       federation: this.federation,
       models: this.models,
-      projectFrame: new ProjectFrame(projectFrame),
+      projectFrame: new ProjectFrame(projectFrame, (north) =>
+        this.updateSnapshot({ north }),
+      ),
       runtime,
       initialize: () => this.init(),
       isDisposed: () => this.disposed,

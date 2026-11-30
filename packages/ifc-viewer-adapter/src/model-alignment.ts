@@ -96,6 +96,11 @@ function spatialReference(
   };
 }
 
+/** Map coordinates of a Y-up point expressed in the reference's engineering frame. */
+export function mapPosition(reference: MapReference, point: Point) {
+  return localViewerToProjected(spatialReference(reference), point);
+}
+
 export const sameLabel = (left: string, right: string) =>
   left.trim().toLowerCase() === right.trim().toLowerCase();
 
@@ -108,7 +113,7 @@ export async function findMapPositionIssue(
   project: MapReference | null,
   center: Point,
 ): Promise<IfcPositioningIssue | null> {
-  const projected = localViewerToProjected(spatialReference(reference), center);
+  const projected = mapPosition(reference, center);
   if (!projected) return "invalid-conversion";
   if (
     project &&
@@ -149,7 +154,7 @@ async function reproject(
     to.datumShift === "grid-unavailable"
   )
     return { issue: "missing-grid" };
-  const projected = localViewerToProjected(spatialReference(source), center);
+  const projected = mapPosition(source, center);
   if (!projected) return { issue: "invalid-conversion" };
   const geographic = from.toWgs84([projected[0], projected[1]]);
   const mapped = geographic && to.fromWgs84(geographic);
@@ -168,8 +173,8 @@ async function reproject(
     scaleX: source.scaleX * scale,
     scaleY: source.scaleY * scale,
   };
-  const uncorrected = localViewerToProjected(
-    spatialReference({ ...reference, eastings: 0, northings: 0 }),
+  const uncorrected = mapPosition(
+    { ...reference, eastings: 0, northings: 0 },
     center,
   );
   if (!uncorrected) return { issue: "invalid-conversion" };
