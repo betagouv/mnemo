@@ -1,6 +1,7 @@
 "use client";
 
 import Alert from "@codegouvfr/react-dsfr/Alert";
+import Button from "@codegouvfr/react-dsfr/Button";
 import { useState } from "react";
 import type { ElementReference } from "@mnemo/ifc-viewer-adapter";
 
@@ -9,6 +10,7 @@ import { createConfirmation } from "./confirmation";
 import { DataTableColumns } from "./data-table-columns";
 import { DataTableGrid } from "./data-table-grid";
 import { DataTableHeader } from "./data-table-header";
+import { useFilterEditor } from "./data-table-filters";
 import { DataTableToolbar } from "./data-table-toolbar";
 import styles from "./data-table.module.css";
 
@@ -37,6 +39,7 @@ export function DataTableView({
   const [columnsOpen, setColumnsOpen] = useState(false);
   const confirmation = useViewConfirmation();
   const { draft, table, error, library, loading } = controller;
+  const filterEditor = useFilterEditor(controller, draft?.definition);
   if (!draft) return null;
   const { definition } = draft;
 
@@ -83,6 +86,7 @@ export function DataTableView({
         columnsOpen={columnsOpen}
         controller={controller}
         definition={definition}
+        filterEditor={filterEditor}
         selectedCount={selectedElements.length}
         onToggleColumns={() => setColumnsOpen((open) => !open)}
       />
@@ -105,9 +109,19 @@ export function DataTableView({
               Choisissez au moins une catégorie d’éléments.
             </p>
           ) : !table.columns.length ? (
-            <p className={styles.placeholder}>
-              Ajoutez des propriétés avec le bouton « Colonnes ».
-            </p>
+            <div className={styles.placeholder}>
+              <p>Ce tableau n’a pas encore de colonne.</p>
+              {columnsOpen ? (
+                <p>Ajoutez des propriétés depuis le panneau « Colonnes ».</p>
+              ) : (
+                <Button
+                  iconId="fr-icon-layout-column-line"
+                  onClick={() => setColumnsOpen(true)}
+                >
+                  Choisir les colonnes
+                </Button>
+              )}
+            </div>
           ) : !table.totals.count ? (
             <p className={styles.placeholder}>
               Aucun élément ne correspond. Vérifiez les catégories, les
@@ -119,6 +133,7 @@ export function DataTableView({
               selectedElements={selectedElements}
               table={table}
               onChange={controller.update}
+              onFilter={filterEditor.add}
               onSelect={onSelect}
             />
           )}
@@ -131,6 +146,7 @@ export function DataTableView({
           />
         ) : null}
       </div>
+      {filterEditor.element}
       {confirmation.element}
     </section>
   );

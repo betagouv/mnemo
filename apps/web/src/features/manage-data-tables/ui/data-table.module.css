@@ -276,6 +276,9 @@
   color: var(--text-mention-grey);
   text-align: center;
 }
+.placeholder > p {
+  margin-bottom: 1rem;
+}
 .scroller {
   flex: 1;
   min-height: 0;

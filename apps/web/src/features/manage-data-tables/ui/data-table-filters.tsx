@@ -42,15 +42,15 @@ const withoutValue = new Set<DataTableFilterOperator>(["empty", "notEmpty"]);
 
 type Option = { field: DataTableField; label: string };
 
-export function DataTableFilters({
-  controller,
-  definition,
-}: {
-  controller: DataTablesController;
-  definition: DataTableDefinition;
-}) {
+/** The filter being edited and its dialog, shared by the filter bar and the column menus. */
+export function useFilterEditor(
+  controller: DataTablesController,
+  /** Undefined while no table is open. */
+  definition: DataTableDefinition | undefined,
+) {
   const { fields, update } = controller;
-  const { columns, filters } = definition;
+  const columns = definition?.columns ?? [];
+  const filters = definition?.filters ?? [];
   const [editing, setEditing] = useState<DataTableFilter | null>(null);
   const labels = distinctLabels(columns);
   const columnKeys = new Set(
@@ -73,17 +73,8 @@ export function DataTableFilters({
     return index < 0 ? fieldLabel(field) : labels[index]!;
   };
 
-  function edit(filter: DataTableFilter | null) {
-    const first = options[0];
-    if (!filter && !first) return;
-    setEditing(
-      filter ?? {
-        id: crypto.randomUUID(),
-        field: first!.field,
-        operator: "contains",
-        value: "",
-      },
-    );
+  function open(filter: DataTableFilter) {
+    setEditing(filter);
     filterModal.open();
   }
 
@@ -96,29 +87,66 @@ export function DataTableFilters({
     });
   }
 
+  return {
+    filters,
+    labelOf,
+    canAdd: options.length > 0,
+    /** Edits an existing filter. */
+    edit: open,
+    /** A new filter, on the given property or the first one available. */
+    add(field?: DataTableField, numeric = false) {
+      const target = field ?? options[0]?.field;
+      if (!target) return;
+      open({
+        id: crypto.randomUUID(),
+        field: target,
+        operator: numeric ? "equals" : "contains",
+        value: "",
+      });
+    },
+    remove(filter: DataTableFilter) {
+      update({ filters: filters.filter(({ id }) => id !== filter.id) });
+    },
+    element:
+      typeof document === "undefined"
+        ? null
+        : createPortal(
+            <FilterDialog
+              filter={editing}
+              isNew={!filters.some(({ id }) => id === editing?.id)}
+              options={options}
+              suggestions={editing ? controller.valuesOf(editing.field) : []}
+              onApply={apply}
+              onChange={setEditing}
+            />,
+            document.body,
+          ),
+  };
+}
+
+export type FilterEditor = ReturnType<typeof useFilterEditor>;
+
+export function DataTableFilters({ editor }: { editor: FilterEditor }) {
+  const { filters } = editor;
   return (
     <div className={styles.filters}>
       <span className={styles.filtersLabel}>Filtres</span>
       {filters.length ? (
         <ul className={styles.filterTags}>
           {filters.map((filter) => {
-            const text = filterText(filter, labelOf(filter.field));
+            const text = filterText(filter, editor.labelOf(filter.field));
             return (
               <li key={filter.id}>
                 <Tag
                   nativeButtonProps={{ title: `Modifier le filtre ${text}` }}
-                  onClick={() => edit(filter)}
+                  onClick={() => editor.edit(filter)}
                   small
                 >
                   {text}
                 </Tag>
                 <Button
                   iconId="fr-icon-close-line"
-                  onClick={() =>
-                    update({
-                      filters: filters.filter(({ id }) => id !== filter.id),
-                    })
-                  }
+                  onClick={() => editor.remove(filter)}
                   priority="tertiary no outline"
                   size="small"
                   title={`Retirer le filtre ${text}`}
@@ -133,27 +161,14 @@ export function DataTableFilters({
         </span>
       )}
       <Button
-        disabled={!options.length}
+        disabled={!editor.canAdd}
         iconId="fr-icon-add-line"
-        onClick={() => edit(null)}
+        onClick={() => editor.add()}
         priority="tertiary no outline"
         size="small"
       >
         Ajouter un filtre
       </Button>
-      {typeof document === "undefined"
-        ? null
-        : createPortal(
-            <FilterDialog
-              filter={editing}
-              isNew={!filters.some(({ id }) => id === editing?.id)}
-              options={options}
-              suggestions={editing ? controller.valuesOf(editing.field) : []}
-              onApply={apply}
-              onChange={setEditing}
-            />,
-            document.body,
-          )}
     </div>
   );
 }

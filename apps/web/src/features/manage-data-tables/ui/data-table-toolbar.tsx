@@ -9,7 +9,7 @@ import { MultiSelect } from "@/shared/ui/multi-select";
 
 import { maxGroups, withGroups } from "../model/definition-edits";
 import type { DataTablesController } from "../model/use-data-tables";
-import { DataTableFilters } from "./data-table-filters";
+import { DataTableFilters, type FilterEditor } from "./data-table-filters";
 import styles from "./data-table.module.css";
 
 export function DataTableToolbar({
@@ -17,12 +17,14 @@ export function DataTableToolbar({
   definition,
   selectedCount,
   columnsOpen,
+  filterEditor,
   onToggleColumns,
 }: {
   controller: DataTablesController;
   definition: DataTableDefinition;
   selectedCount: number;
   columnsOpen: boolean;
+  filterEditor: FilterEditor;
   onToggleColumns: () => void;
 }) {
   const { classes, models, readyModels, selection, update } = controller;
@@ -144,7 +146,7 @@ export function DataTableToolbar({
           {`Colonnes (${columns.length})`}
         </Button>
       </div>
-      <DataTableFilters controller={controller} definition={definition} />
+      <DataTableFilters editor={filterEditor} />
     </div>
   );
 }

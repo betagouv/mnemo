@@ -5,7 +5,10 @@ import MuiDsfrThemeProvider from "@codegouvfr/react-dsfr/mui";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { DataTableDefinition } from "@mnemo/contracts/data-tables";
+import type {
+  DataTableDefinition,
+  DataTableField,
+} from "@mnemo/contracts/data-tables";
 import type { ElementReference } from "@mnemo/ifc-viewer-adapter";
 
 import type {
@@ -38,12 +41,15 @@ export function DataTableGrid({
   selectedElements,
   onSelect,
   onChange,
+  onFilter,
 }: {
   table: DataTable;
   definition: DataTableDefinition;
   selectedElements: readonly ElementReference[];
   onSelect: (element: ElementReference) => void;
   onChange: (changes: Partial<DataTableDefinition>) => void;
+  /** Opens a new filter on a column. */
+  onFilter: (field: DataTableField, numeric: boolean) => void;
 }) {
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -109,6 +115,7 @@ export function DataTableGrid({
                 definition={definition}
                 key={column.id}
                 onChange={onChange}
+                onFilter={onFilter}
               />
             ))}
           </tr>
@@ -334,10 +341,12 @@ function HeaderCell({
   column,
   definition,
   onChange,
+  onFilter,
 }: {
   column: Column;
   definition: DataTableDefinition;
   onChange: (changes: Partial<DataTableDefinition>) => void;
+  onFilter: (field: DataTableField, numeric: boolean) => void;
 }) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -444,6 +453,14 @@ function HeaderCell({
               Retirer le tri
             </MenuItem>
           ) : null}
+          <MenuItem
+            onClick={() => {
+              close();
+              onFilter(column.field, numeric);
+            }}
+          >
+            Filtrer…
+          </MenuItem>
           <MenuItem onClick={() => act(toggleGroup(definition, id))}>
             Regrouper par cette colonne
           </MenuItem>
