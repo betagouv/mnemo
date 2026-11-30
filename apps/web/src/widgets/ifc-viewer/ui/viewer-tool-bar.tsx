@@ -7,6 +7,7 @@ import {
   type ViewerPanelId,
   type ViewerToolGroupId,
 } from "../model/viewer-tool-catalog";
+import { useDocumentFullscreen } from "../model/use-document-fullscreen";
 import { viewerIconClass } from "./viewer-icon";
 import styles from "./viewer-tool-bar.module.css";
 export function ViewerToolBar({
@@ -41,6 +42,7 @@ export function ViewerToolBar({
     filters: activeFilterGroupCount,
   };
   const moreRef = useRef<HTMLLIElement>(null);
+  const fullscreen = useDocumentFullscreen();
   useEffect(() => {
     if (!moreOpen) return;
     const closeOutside = (event: PointerEvent) => {
@@ -157,6 +159,30 @@ export function ViewerToolBar({
             ))}
           </div>
         </li>
+        {fullscreen.supported ? (
+          <li className={styles.item}>
+            <Button
+              className={styles.trigger}
+              iconId={
+                fullscreen.active
+                  ? "ri-fullscreen-exit-line"
+                  : "ri-fullscreen-line"
+              }
+              nativeButtonProps={{
+                "aria-label": fullscreen.active
+                  ? "Quitter le plein écran"
+                  : "Plein écran",
+              }}
+              onClick={fullscreen.toggle}
+              priority="tertiary no outline"
+              size="small"
+            >
+              <span aria-hidden="true" className={styles.tooltip}>
+                {fullscreen.active ? "Quitter le plein écran" : "Plein écran"}
+              </span>
+            </Button>
+          </li>
+        ) : null}
       </ul>
     </div>
   );

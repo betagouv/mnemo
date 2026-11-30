@@ -92,3 +92,8 @@
     display: none;
   }
 }
+
+/* The viewer's full-screen mode gives the whole screen to the scene. */
+:global(:root:fullscreen) .root {
+  display: none;
+}
