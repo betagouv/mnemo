@@ -8,11 +8,11 @@
 .perspective {
   scale: 1;
   display: grid;
-  /* The rotated faces extend beyond the 4rem cube; reserve their footprint. */
-  width: 7rem;
-  height: 7rem;
+  /* The rotated faces and the compass extend beyond the 4rem cube. */
+  width: 9.5rem;
+  height: 9.5rem;
   place-items: center;
-  perspective: 13rem;
+  perspective: 15rem;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -66,8 +66,61 @@
   position: relative;
   width: 4rem;
   height: 4rem;
-  transform: rotateX(-20deg) rotateY(-35deg);
+  transform: rotateX(calc(-1 * var(--camera-elevation, 20deg)))
+    rotateY(calc(-1 * var(--camera-azimuth, 35deg)));
   transform-style: preserve-3d;
+}
+
+/* A horizontal ring under the cube, turned towards north. */
+.compass {
+  --compass-radius: 3.75rem;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+
+.compassRing,
+.cardinal {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.compassRing {
+  width: calc(2 * var(--compass-radius));
+  height: calc(2 * var(--compass-radius));
+  border: 0.3rem solid var(--background-contrast-grey);
+  border-radius: 50%;
+  transform: translateY(2rem) rotateX(90deg) translate(-50%, -50%);
+}
+
+.compass[data-north="project"] .compassRing {
+  border-style: dashed;
+}
+
+/*
+ * Each letter sits on the ring and turns back to face the screen, then moves
+ * slightly towards the viewer so that the ring's plane does not cut it.
+ */
+.cardinal {
+  --cardinal-bearing: calc(var(--north-bearing) + var(--cardinal-turn));
+  color: var(--text-mention-grey);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  transform: translateY(2rem) rotateY(var(--cardinal-bearing))
+    translateZ(var(--compass-radius))
+    rotateY(calc(-1 * var(--cardinal-bearing)))
+    rotateY(var(--camera-azimuth, 35deg))
+    rotateX(var(--camera-elevation, 20deg)) translateZ(0.5rem)
+    translate(-50%, -50%);
+}
+
+.cardinal[data-cardinal="N"] {
+  color: var(--text-title-blue-france);
 }
 
 .face {

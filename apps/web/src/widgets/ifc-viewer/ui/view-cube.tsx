@@ -5,10 +5,11 @@ import { SegmentedControl } from "@codegouvfr/react-dsfr/SegmentedControl";
 import type {
   IfcViewerController,
   IfcViewerPhase,
+  SceneNorth,
   ViewerPresetView,
   ViewerProjectionMode,
 } from "@mnemo/ifc-viewer-adapter";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import styles from "./view-cube.module.css";
 
@@ -20,6 +21,28 @@ const faces: { view: ViewerPresetView; label: string; shortLabel: string }[] = [
   { view: "right", label: "Vue de droite", shortLabel: "Droite" },
   { view: "left", label: "Vue de gauche", shortLabel: "Gauche" },
 ];
+
+/** Cardinal points clockwise from north, seen from above. */
+const cardinalPoints = [
+  { label: "N", turnDegrees: 0 },
+  { label: "E", turnDegrees: -90 },
+  { label: "S", turnDegrees: 180 },
+  { label: "O", turnDegrees: 90 },
+];
+
+const northDescriptions: Record<SceneNorth["kind"], string> = {
+  geographic: "N : nord géographique",
+  grid: "N : nord du quadrillage cartographique",
+  project: "N : nord du projet, aucune maquette n’est géoréférencée",
+};
+
+/**
+ * Bearing of north around the cube's vertical axis. The cube's front face looks
+ * at scene −Y and its right face at scene +X, so CSS +Z is scene −Y.
+ */
+function northBearingDegrees({ x, y }: SceneNorth) {
+  return (Math.atan2(x, -y) * 180) / Math.PI;
+}
 
 function ProjectionIcon({ mode }: { mode: ViewerProjectionMode }) {
   return mode === "orthographic" ? (
@@ -35,10 +58,12 @@ function ProjectionIcon({ mode }: { mode: ViewerProjectionMode }) {
 /** Camera readout stays outside React state so orbiting never rerenders the viewer. */
 export function ViewCube({
   getViewer,
+  north,
   phase,
   projectId,
 }: {
   getViewer: () => IfcViewerController | null;
+  north: SceneNorth;
   phase: IfcViewerPhase;
   projectId: string;
 }) {
@@ -60,9 +85,11 @@ export function ViewCube({
     if (!viewer) return;
     const unsubscribeRotation = viewer.subscribeCameraRotation(
       ({ azimuth, elevation }) => {
-        if (cubeRef.current) {
-          cubeRef.current.style.transform = `rotateX(${-elevation}deg) rotateY(${-azimuth}deg)`;
-        }
+        cubeRef.current?.style.setProperty("--camera-azimuth", `${azimuth}deg`);
+        cubeRef.current?.style.setProperty(
+          "--camera-elevation",
+          `${elevation}deg`,
+        );
       },
     );
     const unsubscribeProjection =
@@ -142,9 +169,33 @@ export function ViewCube({
             dragging: false,
           };
         }}
-        title="Cliquez sur une face ou glissez pour orienter la scène"
+        title={`Cliquez sur une face ou glissez pour orienter la scène. ${northDescriptions[north.kind]}.`}
       >
         <div className={styles.cube} ref={cubeRef}>
+          <div
+            aria-hidden="true"
+            className={styles.compass}
+            data-north={north.kind}
+            style={
+              {
+                "--north-bearing": `${northBearingDegrees(north)}deg`,
+              } as CSSProperties
+            }
+          >
+            <span className={styles.compassRing} />
+            {cardinalPoints.map(({ label, turnDegrees }) => (
+              <span
+                className={styles.cardinal}
+                data-cardinal={label}
+                key={label}
+                style={
+                  { "--cardinal-turn": `${turnDegrees}deg` } as CSSProperties
+                }
+              >
+                {label}
+              </span>
+            ))}
+          </div>
           {faces.map(({ view, label, shortLabel }) => (
             <button
               aria-label={label}

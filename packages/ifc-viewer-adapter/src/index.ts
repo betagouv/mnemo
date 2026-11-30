@@ -68,4 +68,5 @@ export type {
 } from "./element-table";
 export type { IfcPositioningIssue } from "./model-alignment";
 export type { ProjectFrameOptions } from "./project-frame";
+export type { SceneNorth } from "./scene-north";
 export type { MeasurementPoint } from "./measurement-picking";

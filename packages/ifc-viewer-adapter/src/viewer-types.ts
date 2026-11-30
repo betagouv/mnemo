@@ -15,6 +15,7 @@ import type {
 import type { IfcBimCatalog, IfcBimIndex } from "./bim-index";
 import type { IfcGeoreferencingStatus } from "./georeferencing";
 import type { IfcPositioningIssue } from "./model-alignment";
+import type { SceneNorth } from "./scene-north";
 import type { IfcServerGeometryClient } from "./server-geometry";
 
 export type IfcViewerPhase =
@@ -47,6 +48,7 @@ export type IfcViewerSnapshot = {
   section: IfcSectionSnapshot;
   pointClouds: PointCloudSnapshot[];
   pointCloudOptions: PointCloudOptionsSnapshot;
+  north: SceneNorth;
 };
 
 export type IfcModelSnapshot = {

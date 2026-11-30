@@ -80,6 +80,31 @@ test("superimposes georeferenced IFCs, reports local ones and recovers a failed 
       await expect(frame(name)).toBeEnabled();
     await expect(warning).toHaveCount(0);
 
+    // The reference grid is unrotated: seen from above, north is at the top.
+    const cube = page.getByRole("navigation", {
+      name: "Orientation de la vue 3D",
+    });
+    await expect(cube.getByTitle(/N : nord géographique/)).toBeVisible();
+    const topFace = cube.getByRole("button", {
+      name: "Vue de dessus",
+      exact: true,
+    });
+    await topFace.click();
+    const north = cube.locator('[data-cardinal="N"]');
+    await expect
+      .poll(async () => {
+        const letter = await north.boundingBox();
+        const face = await topFace.boundingBox();
+        if (!letter || !face) return false;
+        const letterCenterX = letter.x + letter.width / 2;
+        return (
+          letter.y + letter.height / 2 < face.y &&
+          letterCenterX > face.x &&
+          letterCenterX < face.x + face.width
+        );
+      })
+      .toBe(true);
+
     await upload(
       "Locale.ifc",
       (await fixture("02-lambert93")).replace(
