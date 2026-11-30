@@ -9,6 +9,7 @@ import { getAssetService } from "@/server/assets/asset-service-factory";
 import { getAssistantThreadService } from "@/server/assistant/assistant-thread-service-factory";
 import { resolvePageActor } from "@/server/auth/resolve-actor";
 import { getBcfTopicService } from "@/server/bcf/bcf-topic-service-factory";
+import { getDataTableService } from "@/server/data-tables/data-table-service-factory";
 import { getMapReferenceService } from "@/server/ifc/map-reference-service-factory";
 import { getPointCloudSettingsService } from "@/server/point-clouds/point-cloud-settings-service-factory";
 import { getPointCloudSourceService } from "@/server/point-clouds/point-cloud-source-service-factory";
@@ -38,6 +39,7 @@ export async function ProjectViewerScreen({
     measurements,
     bimFilters,
     mapReference,
+    dataTables,
     bcfTopics,
   ] = await Promise.all([
     getAssetService().list(actorId, project.id),
@@ -45,6 +47,7 @@ export async function ProjectViewerScreen({
     getMeasurementService().list(actorId, project.id),
     getBimFilterService().get(actorId, project.id),
     getMapReferenceService().find(actorId, project.id),
+    getDataTableService().list(actorId, project.id),
     canReadBcf
       ? getBcfTopicService().summaries(actorId, project.id)
       : Promise.resolve([]),
@@ -164,8 +167,10 @@ export async function ProjectViewerScreen({
           initialFloorPlans={floorPlans}
           initialBimFilters={bimFilters}
           initialMeasurements={measurements}
+          initialDataTables={dataTables}
           mapReference={mapReference}
           canManageFloorPlans={hasProjectPermission(project, "project:update")}
+          canManageDataTables={hasProjectPermission(project, "project:update")}
           canManageBimFilters={hasProjectPermission(project, "project:update")}
           bcfPermissions={{
             read: canReadBcf,

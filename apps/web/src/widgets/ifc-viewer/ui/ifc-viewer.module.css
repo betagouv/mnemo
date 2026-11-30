@@ -135,3 +135,12 @@
     left: 0;
   }
 }
+
+.dataTableReturn {
+  position: absolute;
+  z-index: 6;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: var(--raised-shadow);
+}

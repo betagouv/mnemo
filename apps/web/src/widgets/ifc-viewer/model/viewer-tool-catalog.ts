@@ -48,6 +48,11 @@ export const viewerPanels = {
     icon: "floorPlan",
     width: "24rem",
   },
+  dataTables: {
+    title: "Données",
+    icon: "fr-icon-table-2",
+    width: "28rem",
+  },
 } as const;
 export type ViewerPanelId = keyof typeof viewerPanels;
 export type ViewerIcon = (typeof viewerPanels)[ViewerPanelId]["icon"];
@@ -87,6 +92,12 @@ export const viewerToolGroups = [
     label: viewerPanels.bcf.title,
     icon: viewerPanels.bcf.icon,
     panel: "bcf",
+  },
+  {
+    id: "dataTables",
+    label: viewerPanels.dataTables.title,
+    icon: viewerPanels.dataTables.icon,
+    panel: "dataTables",
   },
 ] as const;
 export const viewerSecondaryTools = [

@@ -25,6 +25,7 @@ import { MIN_ISOLATION_CONTEXT_OPACITY } from "@mnemo/contracts/bim-filters";
 import type { PointCloudTransform } from "@mnemo/point-cloud-viewer-adapter";
 import type { IfcBimQuery, IfcElementSummary } from "./bim-index";
 import { BimLayerVisibility } from "./bim-layer-visibility";
+import { ElementTables } from "./element-table";
 import { IfcModelLoader, type LoadedIfcModel } from "./ifc-model-loader";
 import { ProjectFrame, type ProjectFrameOptions } from "./project-frame";
 import { PointCloudLayers } from "./point-cloud-layers";
@@ -123,6 +124,12 @@ export class IfcViewerController {
   private readonly federation = new FederationRegistry();
   private readonly models = new Map<string, LoadedIfcModel>();
   private snapshot: IfcViewerSnapshot = createEmptyViewerSnapshot();
+  readonly elementTables = new ElementTables({
+    models: () => this.models.values(),
+    modelName: (assetId) =>
+      this.snapshot.models.find((model) => model.assetId === assetId)
+        ?.fileName ?? "",
+  });
   private initialization: Promise<void> | null = null;
   private resizeObserver: Pick<
     ResizeObserver,

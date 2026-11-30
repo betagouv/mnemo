@@ -1,0 +1,446 @@
+/* Panel */
+.heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.subheading {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.hint {
+  margin: 0;
+  color: var(--text-mention-grey);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.tiles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tiles > li {
+  padding: 0;
+}
+/* Tiles are compact in the narrow panel. */
+.tiles :global(.fr-tile) {
+  padding: 1rem 1.25rem;
+}
+.tiles :global(.fr-tile__desc) {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+.tiles :global(.fr-tile__detail) {
+  margin-top: 0.5rem;
+}
+
+/* Header */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-default-grey);
+}
+.title {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+.titleButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  padding: 0 0.25rem;
+  margin-inline-start: -0.25rem;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.titleButton > span {
+  color: var(--text-action-high-blue-france);
+  opacity: 0;
+}
+.titleButton:hover > span,
+.titleButton:focus-visible > span {
+  opacity: 1;
+}
+.titleButton:hover {
+  background: var(--background-default-grey-hover);
+}
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--text-mention-grey);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+/* Toolbar */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 0.5rem;
+  border-bottom: 1px solid var(--border-default-grey);
+  background: var(--background-alt-grey);
+}
+.toolbarControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1.25rem;
+}
+/* Every control is 2.5rem high under a label of the same size. */
+.toolbarControls :global(.fr-segmented) {
+  margin: 0;
+}
+.toolbarControls :global(.fr-segmented__elements) {
+  height: 2.5rem;
+}
+.toolbarControls :global(.fr-segmented__element label) {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  font-size: 0.875rem;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+}
+.columnsButton:global(.fr-btn) {
+  align-self: flex-end;
+}
+/* The pickers leave 0.5rem between their label and their field. */
+.fieldLabel {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+}
+.picker {
+  width: 17rem;
+  max-width: 100%;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: 2rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-default-grey);
+}
+.filtersLabel {
+  font-size: 0.875rem;
+}
+.filtersEmpty {
+  color: var(--text-mention-grey);
+  font-size: 0.875rem;
+}
+.filterTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.filterTags > li {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+}
+
+/* Columns drawer */
+.drawer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: none;
+  width: 24rem;
+  max-width: 100%;
+  border-inline-start: 1px solid var(--border-default-grey);
+  background: var(--background-default-grey);
+}
+.drawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-bottom: 1px solid var(--border-default-grey);
+}
+.drawerHeader .heading {
+  margin: 0;
+}
+.drawerBody {
+  overflow-y: auto;
+  padding: 0.75rem 1rem 1rem;
+}
+.columnList {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.columnItem {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0;
+  border-bottom: 1px solid var(--border-default-grey);
+}
+.columnItem {
+  gap: 0.25rem;
+  background: var(--background-default-grey);
+}
+.columnItem[data-dragging] {
+  position: relative;
+  z-index: 1;
+  box-shadow: var(--raised-shadow);
+}
+.dragHandle {
+  flex: none;
+  align-self: stretch;
+  width: 1.75rem;
+  color: var(--text-mention-grey);
+  cursor: grab;
+  touch-action: none;
+}
+.dragHandle:hover {
+  color: var(--text-action-high-blue-france);
+  background: var(--background-default-grey-hover);
+}
+.dragHandle:active {
+  cursor: grabbing;
+}
+.columnName {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.columnName small {
+  color: var(--text-mention-grey);
+  font-size: 0.75rem;
+}
+.groupName {
+  margin: 0 0 0.25rem;
+  color: var(--text-mention-grey);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.fieldList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fieldList > li {
+  padding: 0;
+}
+.fieldButton {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  text-align: start;
+}
+.fieldButton:hover {
+  background: var(--background-default-grey-hover);
+}
+.fieldButton > :first-child {
+  color: var(--text-action-high-blue-france);
+}
+.fill {
+  flex: none;
+  color: var(--text-mention-grey);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Table */
+.placeholder {
+  margin: 0;
+  padding: 3rem 1rem;
+  color: var(--text-mention-grey);
+  text-align: center;
+}
+.placeholder > p {
+  margin-bottom: 1rem;
+}
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.table {
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 0.875rem;
+}
+.table th,
+.table td {
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border-default-grey);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.table [data-numeric] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.table thead th {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  padding-inline-end: 0.25rem;
+  background: var(--background-default-grey);
+  border-bottom: 2px solid var(--border-plain-grey);
+  font-weight: 700;
+}
+.headerCell {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.sortButton {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.25rem;
+  font: inherit;
+}
+.table [data-numeric] .sortButton {
+  justify-content: flex-end;
+}
+.sortButton:hover {
+  background: var(--background-default-grey-hover);
+}
+.headerLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sigma {
+  color: var(--text-action-high-blue-france);
+}
+.menuButton:global(.fr-btn) {
+  flex: none;
+}
+.renameInput:global(.fr-input) {
+  height: 2rem;
+  padding: 0 0.5rem;
+}
+.row {
+  cursor: pointer;
+}
+.row:hover td {
+  background: var(--background-default-grey-hover);
+}
+.row:focus-visible {
+  outline: 2px solid var(--border-action-high-blue-france);
+  outline-offset: -2px;
+}
+.row[data-selected] td {
+  background: var(--background-action-low-blue-france);
+}
+.row[data-selected] td:first-child {
+  box-shadow: inset 3px 0 0 var(--border-action-high-blue-france);
+}
+.empty {
+  color: var(--text-disabled-grey);
+}
+.group td {
+  background: var(--background-contrast-grey);
+  font-weight: 700;
+}
+.group[data-level="0"] td {
+  background: var(--background-contrast-blue-france);
+}
+.summaryTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  padding: 0.125rem 0.25rem;
+  font: inherit;
+  text-align: start;
+}
+.fold:hover {
+  background: var(--background-default-grey-hover);
+}
+.groupColumn,
+.groupCount {
+  color: var(--text-mention-grey);
+  font-weight: 400;
+}
+.total td {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  background: var(--background-default-grey);
+  border-top: 2px solid var(--border-plain-grey);
+  border-bottom: 0;
+  font-weight: 700;
+}
+.sum {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+}
+.sum small {
+  color: var(--text-mention-grey);
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+
+/* Σ toggle of a column: filled when the sum is shown. */
+.sumToggle {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border-action-high-blue-france);
+  color: var(--text-action-high-blue-france);
+  font-weight: 700;
+  line-height: 1;
+}
+/* DSFR paints a hovered button with --hover-tint. */
+.sumToggle:not(:disabled) {
+  --hover-tint: var(--background-default-grey-hover);
+}
+.sumToggle[aria-pressed="true"] {
+  --idle: var(--background-action-high-blue-france);
+  --hover-tint: var(--background-action-high-blue-france-hover);
+  background-color: var(--idle);
+  color: var(--text-inverted-blue-france);
+}
+.sumToggle:disabled {
+  border-color: var(--border-disabled-grey);
+  color: var(--text-disabled-grey);
+  cursor: not-allowed;
+}

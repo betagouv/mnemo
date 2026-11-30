@@ -1,22 +1,43 @@
 import {
   comparePropertyValues,
-  IfcTypeEnumFromString,
   PropertyValueType,
   QuantityType,
   RelationshipGraphBuilder,
-  type SpatialNode,
 } from "@ifc-lite/data";
 import {
   createSyntheticDataStore,
   REL_TYPE_MAP,
+  SpatialHierarchyBuilder,
   type IfcDataStore,
 } from "@ifc-lite/parser";
 import type { DataModel, EntityMetadata } from "@ifc-lite/server-client";
 
-const serverEntities = new WeakMap<
-  IfcDataStore,
-  ReadonlyMap<number, EntityMetadata>
->();
+type ServerModel = {
+  entities: ReadonlyMap<number, EntityMetadata>;
+  materials: DataModel["materials"];
+  classifications: DataModel["classifications"];
+};
+const serverModels = new WeakMap<IfcDataStore, ServerModel>();
+
+/** The server links the sets of an IfcTypeObject with an edge of its own. */
+const propertyRelations = new Set([
+  "IFCRELDEFINESBYPROPERTIES",
+  "TYPEHASPROPERTYSETS",
+]);
+
+const placementRelations = new Set([
+  "IFCRELAGGREGATES",
+  "IFCRELCONTAINEDINSPATIALSTRUCTURE",
+]);
+
+/** Spatial nodes, and elements placed in them even without geometry of their own. */
+function placedIds({ spatialHierarchy, relationships }: DataModel) {
+  const ids = new Set(spatialHierarchy.nodes.map((node) => node.entity_id));
+  for (const { rel_type, relating_id, related_id } of relationships)
+    if (placementRelations.has(rel_type.toUpperCase()))
+      ids.add(relating_id).add(related_id);
+  return ids;
+}
 
 function quantityType(value: string): QuantityType {
   const normalized = value.replace(/^IfcQuantity/i, "").toLowerCase();
@@ -38,8 +59,13 @@ function quantityType(value: string): QuantityType {
   }
 }
 
+/** What the server knows of a model beyond the store, or undefined for a parsed file. */
+export function getServerModel(store: IfcDataStore) {
+  return serverModels.get(store);
+}
+
 export function getServerEntity(store: IfcDataStore, expressId: number) {
-  return serverEntities.get(store)?.get(expressId);
+  return getServerModel(store)?.entities.get(expressId);
 }
 
 /** Adapt IFC-Lite's decoded server model to the same store used by the BIM tree. */
@@ -48,6 +74,7 @@ export function createServerDataStore(
   schema: string,
   fileSize: number,
   totalEntityCount = data.entities.columns.count,
+  lengthUnitScale?: number,
 ): IfcDataStore {
   const version: IfcDataStore["schemaVersion"] =
     schema === "IFC2X3" || schema === "IFC4X3" || schema === "IFC5"
@@ -55,11 +82,9 @@ export function createServerDataStore(
       : "IFC4";
   const columns = data.entities.columns;
   // Avoid duplicating millions of STEP primitives from the columnar server
-  // model into a second JS Map. The viewer indexes only renderable and spatial
+  // model into a second JS Map. The viewer indexes only renderable and placed
   // entities; detailed metadata remains available in the server model.
-  const spatialIds = new Set(
-    data.spatialHierarchy.nodes.map((node) => node.entity_id),
-  );
+  const placed = placedIds(data);
   const entities: Array<{
     expressId: number;
     type: string;
@@ -70,7 +95,7 @@ export function createServerDataStore(
   for (let index = 0; index < columns.count; index += 1) {
     const expressId = columns.expressId[index];
     const hasGeometry = Boolean(columns.hasGeometry[index]);
-    if (!hasGeometry && !spatialIds.has(expressId)) continue;
+    if (!hasGeometry && !placed.has(expressId)) continue;
     entities.push({
       expressId,
       type: columns.typeName[index] ?? "IfcEntity",
@@ -85,15 +110,17 @@ export function createServerDataStore(
     entityCount: totalEntityCount,
     entities,
   });
-  serverEntities.set(
-    store,
-    new Map(
+  store.lengthUnitScale = lengthUnitScale;
+  serverModels.set(store, {
+    entities: new Map(
       entities.map(({ expressId }) => [
         expressId,
         data.entities.get(expressId)!,
       ]),
     ),
-  );
+    materials: data.materials,
+    classifications: data.classifications,
+  });
   const psets = new Map<number, ReturnType<IfcDataStore["getProperties"]>>();
   const qsets = new Map<number, ReturnType<IfcDataStore["getQuantities"]>>();
   const relationships = new RelationshipGraphBuilder();
@@ -107,7 +134,7 @@ export function createServerDataStore(
         relation,
         rel.rel_id ?? 0,
       );
-    if (rel.rel_type.toUpperCase() !== "IFCRELDEFINESBYPROPERTIES") continue;
+    if (!propertyRelations.has(rel.rel_type.toUpperCase())) continue;
     const pset = data.propertySets.get(rel.relating_id);
     if (pset) {
       const sets = psets.get(rel.related_id) ?? [];
@@ -184,85 +211,23 @@ export function createServerDataStore(
       ?.quantities.find((quantity) => quantity.name === name)?.value ?? null;
   store.relationships = relationships.build();
 
-  const nodes = new Map(
-    data.spatialHierarchy.nodes.map((node) => [node.entity_id, node]),
-  );
-  const visited = new Set<number>();
-  const build = (id: number, depth = 0): SpatialNode => {
-    const node = nodes.get(id);
-    if (!node || depth > 100 || visited.has(id))
-      throw new Error("Arborescence IFC invalide.");
-    visited.add(id);
-    const result: SpatialNode = {
-      expressId: id,
-      type: IfcTypeEnumFromString(node.type_name),
-      name: node.name ?? node.type_name,
-      elevation: node.elevation,
-      elements: node.element_ids,
-      children: node.children_ids.map((child) => build(child, depth + 1)),
-    };
-    visited.delete(id);
-    return result;
-  };
-  const project = nodes.has(data.spatialHierarchy.project_id)
-    ? build(data.spatialHierarchy.project_id)
-    : {
-        expressId: 0,
-        type: IfcTypeEnumFromString("IfcProject"),
-        name: "Projet",
-        children: [],
-        elements: [],
-      };
-  const byStorey = new Map<number, number[]>();
-  const byBuilding = new Map<number, number[]>();
-  const bySite = new Map<number, number[]>();
-  const bySpace = new Map<number, number[]>();
-  const storeyElevations = new Map<number, number>();
-  for (const node of nodes.values()) {
-    const type = node.type_name.toUpperCase();
-    if (type === "IFCBUILDINGSTOREY") {
-      byStorey.set(node.entity_id, node.element_ids);
-      if (node.elevation !== undefined)
-        storeyElevations.set(node.entity_id, node.elevation);
-    } else if (type === "IFCBUILDING")
-      byBuilding.set(node.entity_id, node.element_ids);
-    else if (type === "IFCSITE") bySite.set(node.entity_id, node.element_ids);
-    else if (type === "IFCSPACE") bySpace.set(node.entity_id, node.element_ids);
-  }
-  store.spatialHierarchy = {
-    project,
-    byStorey,
-    byBuilding,
-    bySite,
-    bySpace,
-    storeyElevations,
-    storeyHeights: new Map(),
-    elementToStorey: data.spatialHierarchy.element_to_storey,
-    elementToContainer: data.spatialHierarchy.element_to_space,
-    getStoreyElements: (id) => byStorey.get(id) ?? [],
-    getStoreyByElevation: (z) =>
-      [...storeyElevations].sort(
-        (a, b) => Math.abs(a[1] - z) - Math.abs(b[1] - z),
-      )[0]?.[0] ?? null,
-    getContainingSpace: (id) =>
-      data.spatialHierarchy.element_to_space.get(id) ?? null,
-    getPath: (id) => {
-      const path: SpatialNode[] = [];
-      let current = nodes.get(
-        data.spatialHierarchy.element_to_storey.get(id) ?? id,
-      );
-      while (current) {
-        path.unshift({
-          expressId: current.entity_id,
-          type: IfcTypeEnumFromString(current.type_name),
-          name: current.name ?? current.type_name,
-          children: [],
-          elements: current.element_ids,
-        });
-        current = nodes.get(current.parent_id);
-      }
-      return path;
-    },
-  };
+  store.spatialHierarchy = buildSpatialHierarchy(store, data);
   return store;
+}
+
+/**
+ * The server only lists direct containment: spaces and the parts of an element, such
+ * as the members of a curtain wall, have no storey there. IFC-Lite's builder applies
+ * the parser's own rules, so both engines agree.
+ */
+function buildSpatialHierarchy(store: IfcDataStore, data: DataModel) {
+  const hierarchy = new SpatialHierarchyBuilder().buildFromCache(
+    store.entities,
+    store.relationships,
+  );
+  // Elevations need the IFC source, so the server provides them.
+  for (const { entity_id, elevation } of data.spatialHierarchy.nodes)
+    if (elevation !== undefined && hierarchy?.byStorey.has(entity_id))
+      hierarchy.storeyElevations.set(entity_id, elevation);
+  return hierarchy;
 }

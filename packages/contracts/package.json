@@ -16,7 +16,8 @@
     "./accounts": "./src/accounts.ts",
     "./map-reference": "./src/map-reference.ts",
     "./measurements": "./src/measurements.ts",
-    "./bim-filters": "./src/bim-filters.ts"
+    "./bim-filters": "./src/bim-filters.ts",
+    "./data-tables": "./src/data-tables.ts"
   },
   "scripts": {
     "lint": "eslint src",

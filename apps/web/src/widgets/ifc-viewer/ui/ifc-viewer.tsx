@@ -1,8 +1,15 @@
 "use client";
 
+import Button from "@codegouvfr/react-dsfr/Button";
+import {
+  DataTablePanel,
+  DataTableView,
+  useDataTables,
+} from "@/features/manage-data-tables";
 import { MeasurementEditor } from "@/features/manage-measurements";
 import { ProjectMeasurementsProvider } from "@/entities/measurement";
 import type { ProjectMapReference } from "@mnemo/contracts/map-reference";
+import type { SavedDataTable } from "@mnemo/contracts/data-tables";
 import type { SavedMeasurement } from "@mnemo/contracts/measurements";
 import {
   SceneMeasurementProvider,
@@ -72,8 +79,10 @@ export function ProjectViewer({
   initialFloorPlans,
   initialBimFilters,
   initialMeasurements,
+  initialDataTables,
   mapReference,
   canManageFloorPlans,
+  canManageDataTables,
   canManageBimFilters,
   pointCloudFailures,
   pointCloudSources,
@@ -95,9 +104,11 @@ export function ProjectViewer({
   initialFloorPlans: SavedFloorPlan[];
   initialBimFilters: SavedBimFilters | null;
   initialMeasurements: SavedMeasurement[];
+  initialDataTables: SavedDataTable[];
   mapReference: ProjectMapReference | null;
   canManageFloorPlans: boolean;
   canManageBimFilters: boolean;
+  canManageDataTables: boolean;
   pointCloudFailures: ViewerPointCloudFailure[];
   pointCloudSources: ViewerPointCloudSource[];
   projectId: string;
@@ -140,6 +151,15 @@ export function ProjectViewer({
     togglePanel,
     closePanel,
   } = useViewerPanels(getViewer);
+  const dataTables = useDataTables({
+    getViewer,
+    projectId,
+    initial: initialDataTables,
+    snapshot,
+    active: activePanel === "dataTables",
+  });
+  const dataTableShown =
+    dataTables.shown && (activePanel === null || activePanel === "dataTables");
   const {
     bcfTopicCount,
     setBcfTopicCount,
@@ -329,6 +349,41 @@ export function ProjectViewer({
           </div>
         ) : null}
 
+        {dataTableShown ? (
+          <DataTableView
+            canManage={canManageDataTables}
+            controller={dataTables}
+            fileName={`${projectName} ${dataTables.draft?.name ?? ""}`}
+            selectedElements={snapshot.selectedElements}
+            onSelect={({ assetId, expressId }) =>
+              getViewer()?.selectModelEntity(assetId, expressId)
+            }
+            onShowScene={() => {
+              if (snapshot.selectedElements.length)
+                getViewer()?.frameSelection();
+              dataTables.hide();
+              closePanel();
+            }}
+            onClose={() => openPanel("dataTables", "dataTables")}
+          />
+        ) : null}
+        {dataTables.draft &&
+        !dataTables.shown &&
+        activePanel !== "dataTables" ? (
+          <div className={styles.dataTableReturn}>
+            <Button
+              iconId="fr-icon-table-line"
+              onClick={() => {
+                dataTables.show();
+                closePanel();
+              }}
+              size="small"
+            >
+              {`Revenir au tableau « ${dataTables.draft.name} »`}
+            </Button>
+          </div>
+        ) : null}
+
         <BcfMarkers
           topics={snapshot.phase === "ready" ? markerTopics : []}
           getViewer={getViewer}
@@ -384,21 +439,24 @@ export function ProjectViewer({
           onRetry={retry}
         />
 
-        <ViewerSelection
-          key={`${activeModelId}:${snapshot.selection?.expressId}`}
-          snapshot={snapshot}
-          getViewer={getViewer}
-          modelName={activeIfcSource?.fileName ?? null}
-          canCreateBcf={bcfPermissions.read && bcfPermissions.createTopic}
-          onCreateBcf={(trigger) => {
-            createBcfFromSelection();
-            openPanel("bcf", "annotations", trigger);
-          }}
-          onReveal={(trigger) => {
-            openPanel("layers", "layers", trigger);
-            setRevealSelectionRequest((request) => request + 1);
-          }}
-        />
+        {/* The table shows its own selection; the card would cover it. */}
+        {dataTableShown ? null : (
+          <ViewerSelection
+            key={`${activeModelId}:${snapshot.selection?.expressId}`}
+            snapshot={snapshot}
+            getViewer={getViewer}
+            modelName={activeIfcSource?.fileName ?? null}
+            canCreateBcf={bcfPermissions.read && bcfPermissions.createTopic}
+            onCreateBcf={(trigger) => {
+              createBcfFromSelection();
+              openPanel("bcf", "annotations", trigger);
+            }}
+            onReveal={(trigger) => {
+              openPanel("layers", "layers", trigger);
+              setRevealSelectionRequest((request) => request + 1);
+            }}
+          />
+        )}
 
         <ViewerActiveModifiers
           activePanel={activePanel}
@@ -508,6 +566,9 @@ export function ProjectViewer({
             setActivePanel(mode === "box" ? "cutBox" : "cutPlane");
           }}
           measurements={<MeasurementPanel />}
+          dataTables={
+            <DataTablePanel controller={dataTables} onShow={closePanel} />
+          }
           floorPlans={
             <FloorPlanPanel
               models={snapshot.models}

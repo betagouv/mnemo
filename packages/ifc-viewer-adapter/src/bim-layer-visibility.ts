@@ -2,6 +2,7 @@ import type { IfcDataStore } from "@ifc-lite/parser";
 import type { FederationRegistry } from "@ifc-lite/renderer";
 
 import type { IfcBimIndex } from "./bim-index";
+import { elementStorey } from "./element-storey";
 import type { BimLayerTarget, LayerVisibility } from "./viewer-types";
 
 type BimLayerModel = {
@@ -46,9 +47,7 @@ export class BimLayerVisibility {
       if (!model) return "show";
       return this.inheritedMode(assetId, {
         kind: "class",
-        storeyId:
-          model.store.spatialHierarchy?.elementToStorey.get(target.expressId) ??
-          null,
+        storeyId: elementStorey(model.store, target.expressId) ?? null,
         ifcClass:
           model.store.entities.getTypeName(target.expressId) || "IfcEntity",
       });
@@ -108,8 +107,7 @@ export class BimLayerVisibility {
     if (!key.startsWith(elementPrefix)) return false;
     const expressId = Number(key.slice(elementPrefix.length));
     return (
-      (model.store.spatialHierarchy?.elementToStorey.get(expressId) ?? null) ===
-        storeyId &&
+      (elementStorey(model.store, expressId) ?? null) === storeyId &&
       (target.kind !== "class" ||
         (model.store.entities.getTypeName(expressId) || "IfcEntity") ===
           target.ifcClass)
@@ -135,9 +133,7 @@ export class BimLayerVisibility {
       for (const id of model.meshIds) {
         const local = this.federation.fromGlobalId(id);
         if (!local) continue;
-        const storeyId =
-          model.store.spatialHierarchy?.elementToStorey.get(local.expressId) ??
-          null;
+        const storeyId = elementStorey(model.store, local.expressId) ?? null;
         const ifcClass =
           model.store.entities.getTypeName(local.expressId) || "IfcEntity";
         const mode = this.inheritedMode(assetId, {
