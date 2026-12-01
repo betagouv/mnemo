@@ -12,7 +12,7 @@ import type {
 import { ServerEntityIndex } from "@ifc-lite/server-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createIfcBimIndex, type IfcBimQuery } from "./bim-index";
+import { createIfcBimIndex, type IfcBimQuery } from "../loading/bim-index";
 import {
   IfcViewerController,
   type IfcViewerRuntime,

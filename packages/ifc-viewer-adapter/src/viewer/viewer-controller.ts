@@ -1,14 +1,14 @@
 import {
   measurementToProject,
   measurementFromProject,
-} from "./measurement-coordinates";
-import { MeasurementPicking } from "./measurement-picking";
+} from "../measurement/measurement-coordinates";
+import { MeasurementPicking } from "../measurement/measurement-picking";
 import {
   captureSceneBcfViewpoint,
   applySceneBcfViewpoint,
   computeSceneBcfMarkers,
-} from "./bcf-viewpoints";
-import { FloorPlanGenerator } from "./floor-plan-generator";
+} from "../bcf/bcf-viewpoints";
+import { FloorPlanGenerator } from "../floor-plan/floor-plan-generator";
 import {
   FederationRegistry,
   type Renderer,
@@ -23,15 +23,18 @@ import type {
 } from "@mnemo/contracts/bcf";
 import { MIN_ISOLATION_CONTEXT_OPACITY } from "@mnemo/contracts/bim-filters";
 import type { PointCloudTransform } from "@mnemo/point-cloud-viewer-adapter";
-import type { IfcBimQuery, IfcElementSummary } from "./bim-index";
+import type { IfcBimQuery, IfcElementSummary } from "../loading/bim-index";
 import { BimLayerVisibility } from "./bim-layer-visibility";
-import { ElementTables } from "./element-table";
-import { IfcModelLoader, type LoadedIfcModel } from "./ifc-model-loader";
-import { ProjectFrame, type ProjectFrameOptions } from "./project-frame";
+import { ElementTables } from "../element-table/element-table";
+import {
+  IfcModelLoader,
+  type LoadedIfcModel,
+} from "../loading/ifc-model-loader";
+import { ProjectFrame, type ProjectFrameOptions } from "../frame/project-frame";
 import { PointCloudLayers } from "./point-cloud-layers";
 import { switchProjectionAtVisibleSurface } from "./projection-switch";
 import { SceneInteractions } from "./scene-interactions";
-import { SectionController } from "./section-controller";
+import { SectionController } from "../section/section-controller";
 import { createDefaultRuntime } from "./viewer-runtime";
 import { createEmptyViewerSnapshot } from "./viewer-snapshot";
 import type {

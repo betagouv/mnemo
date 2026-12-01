@@ -11,7 +11,7 @@ import type {
   SectionPlaneAxis,
 } from "@ifc-lite/renderer";
 
-import type { IfcSectionSnapshot } from "./viewer-types";
+import type { IfcSectionSnapshot } from "../viewer/viewer-types";
 
 type Point = { x: number; y: number; z: number };
 type Bounds = { min: Point; max: Point };

@@ -12,9 +12,9 @@ import {
   createPointCloudStream,
 } from "@mnemo/point-cloud-viewer-adapter";
 
-import { createIfcBimIndex } from "./bim-index";
-import { createIfcServerGeometryClient } from "./server-geometry";
-import { getServerEntity } from "./server-data-store";
+import { createIfcBimIndex } from "../loading/bim-index";
+import { createIfcServerGeometryClient } from "../loading/server-geometry";
+import { getServerEntity } from "../loading/server-data-store";
 import type { IfcElementDetails, IfcViewerRuntime } from "./viewer-types";
 
 function readElementDetails(

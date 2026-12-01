@@ -24,10 +24,10 @@ beforeAll(async () => {
 });
 import { generateFloorPlanDrawing } from "./floor-plan-computation";
 import { intersectsFloorPlan } from "./floor-plan-meshes";
-import { createIfcBimIndex } from "./bim-index";
+import { createIfcBimIndex } from "../loading/bim-index";
 
 const sampleHouse = new URL(
-  "../../../apps/web/tests/fixtures/Ifc4_SampleHouse.ifc",
+  "../../../../apps/web/tests/fixtures/Ifc4_SampleHouse.ifc",
   import.meta.url,
 );
 

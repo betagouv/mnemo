@@ -19,7 +19,7 @@ import {
 } from "@ifc-lite/parser";
 
 import { elementStorey } from "./element-storey";
-import { getServerModel } from "./server-data-store";
+import { getServerModel } from "../loading/server-data-store";
 
 export type ElementListProvider = ListDataProvider &
   Required<

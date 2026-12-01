@@ -12,11 +12,11 @@ import type {
   PointCloudTransform,
 } from "@mnemo/point-cloud-viewer-adapter";
 
-import type { IfcBimCatalog, IfcBimIndex } from "./bim-index";
-import type { IfcGeoreferencingStatus } from "./georeferencing";
-import type { IfcPositioningIssue } from "./model-alignment";
-import type { SceneNorth } from "./scene-north";
-import type { IfcServerGeometryClient } from "./server-geometry";
+import type { IfcBimCatalog, IfcBimIndex } from "../loading/bim-index";
+import type { IfcGeoreferencingStatus } from "../frame/georeferencing";
+import type { IfcPositioningIssue } from "../frame/model-alignment";
+import type { SceneNorth } from "../frame/scene-north";
+import type { IfcServerGeometryClient } from "../loading/server-geometry";
 
 export type IfcViewerPhase =
   | "idle"

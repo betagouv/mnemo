@@ -15,7 +15,7 @@ import {
   type ElementListProvider,
 } from "./element-list-provider";
 import { columnUnit, projectUnits } from "./element-units";
-import type { LoadedIfcModel } from "./ifc-model-loader";
+import type { LoadedIfcModel } from "../loading/ifc-model-loader";
 
 export type ElementValue = string | number | boolean | null;
 

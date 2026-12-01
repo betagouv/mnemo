@@ -14,7 +14,7 @@ import {
 import {
   fromServerGeoreferencing,
   type IfcGeoreference,
-} from "./georeferencing";
+} from "../frame/georeferencing";
 import { createServerDataStore } from "./server-data-store";
 import {
   toBrowserMeshBatch,
@@ -25,7 +25,7 @@ import type {
   IfcProcessingSnapshot,
   IfcViewerRuntime,
   LoadIfcInput,
-} from "./viewer-types";
+} from "../viewer/viewer-types";
 
 /** What an engine knows of a model once all its geometry is delivered. */
 export type IfcContent = {

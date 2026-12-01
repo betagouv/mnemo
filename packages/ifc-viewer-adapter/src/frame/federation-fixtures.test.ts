@@ -13,7 +13,7 @@ import { ProjectFrame } from "./project-frame";
 import { createScenePlacement, projectOrigin } from "./scene-placement";
 
 const fixtures = new URL(
-  "../../../apps/web/tests/fixtures/federation/",
+  "../../../../apps/web/tests/fixtures/federation/",
   import.meta.url,
 );
 // Five descriptions of the same 8 m × 0.2 m × 2 m wall, returning at right angles

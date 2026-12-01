@@ -21,15 +21,15 @@ export {
   type ViewerCameraRotation,
   type ViewerPresetView,
   type ViewerProjectionMode,
-} from "./viewer-controller";
+} from "./viewer/viewer-controller";
 export type { PointCloudTransform } from "@mnemo/point-cloud-viewer-adapter";
-export { createEmptyViewerSnapshot } from "./viewer-snapshot";
+export { createEmptyViewerSnapshot } from "./viewer/viewer-snapshot";
 export {
   createIfcServerGeometryClient,
   toBrowserMeshBatch,
   toBrowserMeshData,
   type IfcServerGeometryClient,
-} from "./server-geometry";
+} from "./loading/server-geometry";
 export {
   createIfcBimIndex,
   type IfcBimCatalog,
@@ -38,13 +38,13 @@ export {
   type IfcBimStorey,
   type IfcBimType,
   type IfcElementSummary,
-} from "./bim-index";
+} from "./loading/bim-index";
 export type {
   IfcVisualColorGroup,
   IfcVisualMode,
   IfcVisualPlan,
   IfcVisualSnapshot,
-} from "./viewer-controller";
+} from "./viewer/viewer-controller";
 
 export {
   floorPlanPresets,
@@ -54,7 +54,7 @@ export {
   type FloorPlanDrawing,
   type FloorPlanPresetId,
   type FloorPlanStyle,
-} from "./floor-plan-drawing";
+} from "./floor-plan/floor-plan-drawing";
 
 export type {
   ElementClass,
@@ -65,8 +65,8 @@ export type {
   ElementTable,
   ElementTables,
   ElementValue,
-} from "./element-table";
-export type { IfcPositioningIssue } from "./model-alignment";
-export type { ProjectFrameOptions } from "./project-frame";
-export type { SceneNorth } from "./scene-north";
-export type { MeasurementPoint } from "./measurement-picking";
+} from "./element-table/element-table";
+export type { IfcPositioningIssue } from "./frame/model-alignment";
+export type { ProjectFrameOptions } from "./frame/project-frame";
+export type { SceneNorth } from "./frame/scene-north";
+export type { MeasurementPoint } from "./measurement/measurement-picking";

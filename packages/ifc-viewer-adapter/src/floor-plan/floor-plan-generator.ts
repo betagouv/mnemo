@@ -7,7 +7,7 @@ import {
 import { intersectsFloorPlan } from "./floor-plan-meshes";
 import { floorPlanCutHeight } from "@mnemo/contracts/floor-plans";
 import { computeFloorPlan } from "./floor-plan-worker-client";
-import type { LoadedIfcModel } from "./ifc-model-loader";
+import type { LoadedIfcModel } from "../loading/ifc-model-loader";
 
 type FloorPlanScene = {
   disposed: boolean;

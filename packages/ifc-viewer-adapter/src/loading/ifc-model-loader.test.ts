@@ -9,9 +9,9 @@ import type { ProjectMapReference } from "@mnemo/contracts/map-reference";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { IfcModelLoader, type LoadedIfcModel } from "./ifc-model-loader";
-import { ProjectFrame } from "./project-frame";
-import { createEmptyViewerSnapshot } from "./viewer-snapshot";
-import type { IfcViewerSnapshot } from "./viewer-types";
+import { ProjectFrame } from "../frame/project-frame";
+import { createEmptyViewerSnapshot } from "../viewer/viewer-snapshot";
+import type { IfcViewerSnapshot } from "../viewer/viewer-types";
 
 vi.mock("./server-data-store", () => ({
   createServerDataStore: () => ({ entityCount: 1 }),

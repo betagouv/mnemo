@@ -2,7 +2,7 @@ import type { IfcDataStore } from "@ifc-lite/parser";
 import type { FederationRegistry } from "@ifc-lite/renderer";
 import { describe, expect, it } from "vitest";
 
-import type { IfcBimIndex } from "./bim-index";
+import type { IfcBimIndex } from "../loading/bim-index";
 import { BimLayerVisibility } from "./bim-layer-visibility";
 
 function setup(incompleteStoreyQuery = false) {
