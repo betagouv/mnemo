@@ -22,6 +22,7 @@ const placements = new Map<string, Placement | Error>();
 let snapshot: IfcViewerSnapshot;
 let added: MeshData[][];
 let removed: number;
+let cacheEntries: unknown[];
 
 function mesh(): ServerMesh {
   return {
@@ -56,8 +57,9 @@ function createLoader(reference: ProjectMapReference | null = null) {
       createParser: () => ({}) as never,
       createBimIndex: () => ({ catalog: {} }) as never,
       fetch: vi.fn(),
-      createServerClient: (assetId) => ({
+      createServerClient: (assetId, cacheEntry) => ({
         async stream(onBatch) {
+          cacheEntries.push(cacheEntry);
           onBatch({ meshes: [mesh()], batch_number: 0, decode_time_ms: 0 });
           const placement = placements.get(assetId)!;
           if (placement instanceof Error) throw placement;
@@ -114,13 +116,22 @@ function createLoader(reference: ProjectMapReference | null = null) {
       downloadUrl: "",
       processing: { engine: "rust", serverBaseUrl: assetId },
     });
-  return { loader, load, models };
+  const loadCached = (assetId: string) =>
+    loader.load({
+      assetId,
+      fileName: `${assetId}.ifc`,
+      downloadUrl: "",
+      processing: { engine: "rust", serverBaseUrl: assetId },
+      cache: { ownerId: "user-1", projectId: "project-1" },
+    });
+  return { loader, load, loadCached, models };
 }
 
 beforeEach(() => {
   snapshot = createEmptyViewerSnapshot();
   added = [];
   removed = 0;
+  cacheEntries = [];
   placements.clear();
 });
 
@@ -179,4 +190,16 @@ it("restores the scene after a failure so the model can be retried", async () =>
   await load("b");
   expect(added[1]![0]!.origin).toEqual([12, 0, 0]);
   expect(snapshot).toMatchObject({ phase: "ready", meshCount: 2 });
+});
+
+it("asks the server client to keep the model under its account and project", async () => {
+  placements.set("a", { eastings: 652310 });
+  placements.set("b", { eastings: 652310 });
+  const { load, loadCached } = createLoader();
+  await loadCached("a");
+  await load("b");
+  expect(cacheEntries).toEqual([
+    { ownerId: "user-1", projectId: "project-1", assetId: "a" },
+    undefined,
+  ]);
 });

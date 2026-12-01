@@ -64,3 +64,5 @@ same change as a new record.
 | [0021](0021-project-bim-filter-targets.md) | Project-scoped BIM filter groups and model targets | Accepted |
 
 | [0022](0022-project-map-reference.md) | Persistent project frame for federated IFC models | Proposed |
+
+| [0023](0023-browser-cache-for-server-processed-ifc.md) | Browser cache for server-processed IFC models | Proposed |

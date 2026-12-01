@@ -14,6 +14,10 @@ import type {
 
 import type { IfcBimCatalog, IfcBimIndex } from "../loading/bim-index";
 import type { IfcGeoreferencingStatus } from "../frame/georeferencing";
+import type {
+  IfcModelCacheEntry,
+  IfcModelCacheScope,
+} from "../loading/ifc-model-cache";
 import type { IfcPositioningIssue } from "../frame/model-alignment";
 import type { SceneNorth } from "../frame/scene-north";
 import type { IfcServerGeometryClient } from "../loading/server-geometry";
@@ -186,6 +190,8 @@ export type LoadIfcInput = {
   downloadUrl: string | (() => Promise<string>);
   processing?:
     { engine: "browser" } | { engine: "rust"; serverBaseUrl: string };
+  /** Keeps the server's answers in this browser so the model reopens offline. */
+  cache?: IfcModelCacheScope;
 };
 
 type LoadPointCloudBase = {
@@ -220,7 +226,10 @@ export type IfcViewerRuntime = {
   createRenderer: (canvas: HTMLCanvasElement) => Renderer;
   createGeometryProcessor: () => GeometryProcessor;
   createParser: () => IfcParser;
-  createServerClient: (serverBaseUrl: string) => IfcServerGeometryClient;
+  createServerClient: (
+    serverBaseUrl: string,
+    cacheEntry?: IfcModelCacheEntry,
+  ) => IfcServerGeometryClient;
   readElementDetails: (
     store: IfcDataStore,
     expressId: number,

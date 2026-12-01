@@ -161,6 +161,7 @@ export async function ProjectViewerScreen({
         <ProjectViewer
           assistantConfigured={isAssistantConfigured()}
           assistantMcpConfigured={isIfcMcpConfigured()}
+          ifcCacheOwnerId={actorId}
           ifcSources={ifcSources}
           assistantSessions={assistantSessions}
           initialBcfTopics={bcfTopics}

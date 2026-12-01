@@ -1,13 +1,21 @@
 import type { MeshData as BrowserMeshData } from "@ifc-lite/geometry";
 import {
   decodeDataModel,
-  decodeParquetGeometry,
   type DataModel,
   type MeshData as ServerMeshData,
   type ParquetBatch,
   type ParquetStreamResult,
 } from "@ifc-lite/server-client";
-import { readBytes, readChunks, withStallLimit } from "./transfer";
+import type {
+  IfcModelCache,
+  IfcModelCacheEntry,
+  IfcServerRecording,
+} from "./ifc-model-cache";
+import {
+  createParquetGeometryDecoder,
+  type ParquetGeometryDecoder,
+} from "./parquet-geometry-decoder";
+import { nextTask, readBytes, readChunks, withStallLimit } from "./transfer";
 
 export type IfcServerGeometryClient = {
   stream(
@@ -18,6 +26,12 @@ export type IfcServerGeometryClient = {
     maxExpressId: number;
     dataModel: DataModel;
   }>;
+};
+
+/** Where a client keeps and finds its copy of the model. */
+export type IfcServerCacheTarget = {
+  cache: IfcModelCache;
+  entry: IfcModelCacheEntry;
 };
 
 const dataModelRetryMs = 1_000;
@@ -58,92 +72,214 @@ async function fetchDataModel(baseUrl: string, signal?: AbortSignal) {
   }
 }
 
-/** The IFC bytes stay in S3; the browser receives geometry and the decoded model. */
+/** Longest wait before handing the meshes decoded so far to the scene. */
+const sliceMs = 16;
+/** Batches being decoded ahead of the scene, bounding the memory in flight. */
+const decodeAhead = 16;
+
+/**
+ * Decodes the server's batches in order while the main thread uploads them.
+ * The server cuts its stream into small batches; the scene receives them in
+ * groups, so that it is not left waiting between them.
+ */
+function createBatchPipeline(
+  decoder: ParquetGeometryDecoder,
+  onBatch: (batch: ParquetBatch) => void,
+  signal?: AbortSignal,
+) {
+  const decoding: Promise<ServerMeshData[]>[] = [];
+  let totalMeshes = 0;
+  let batchNumber = 0;
+  let pending: ServerMeshData[] = [];
+  let sliceStart = performance.now();
+  const flush = () => {
+    if (!pending.length) return;
+    onBatch({
+      meshes: pending,
+      batch_number: batchNumber++,
+      decode_time_ms: 0,
+    });
+    pending = [];
+  };
+  const takeOne = async () => {
+    const meshes = await decoding.shift()!;
+    signal?.throwIfAborted();
+    totalMeshes += meshes.length;
+    for (const mesh of meshes) pending.push(mesh);
+    if (performance.now() - sliceStart < sliceMs) return;
+    flush();
+    // Leave room for rendering and cancellation between groups.
+    await nextTask();
+    sliceStart = performance.now();
+  };
+  return {
+    /** Queue a batch; waits only when too many are already being decoded. */
+    async push(bytes: ArrayBuffer) {
+      decoding.push(decoder.decode(bytes));
+      while (decoding.length > decodeAhead) await takeOne();
+    },
+    async finish() {
+      while (decoding.length) await takeOne();
+      flush();
+      return totalMeshes;
+    },
+    abandon() {
+      // Decodes still queued reject once the decoder is disposed.
+      for (const decode of decoding) decode.catch(() => undefined);
+    },
+  };
+}
+
+async function withPipeline<T>(
+  onBatch: (batch: ParquetBatch) => void,
+  signal: AbortSignal | undefined,
+  run: (pipeline: ReturnType<typeof createBatchPipeline>) => Promise<T>,
+) {
+  const decoder = createParquetGeometryDecoder();
+  const pipeline = createBatchPipeline(decoder, onBatch, signal);
+  try {
+    return await run(pipeline);
+  } finally {
+    pipeline.abandon();
+    decoder.dispose();
+  }
+}
+
+/** Read the server's stream, decoding its batches beside the scene uploads. */
+async function fetchRecording(
+  baseUrl: string,
+  onBatch: (batch: ParquetBatch) => void,
+  keepBatches: boolean,
+  signal?: AbortSignal,
+): Promise<IfcServerRecording & { totalMeshes: number }> {
+  const response = await withStallLimit(
+    fetch(`${baseUrl}/stream`, { method: "POST", signal }),
+  );
+  if (!response.ok || !response.body)
+    throw new Error(`Le traitement IFC a répondu HTTP ${response.status}.`);
+  const maxExpressId = Number(response.headers.get("x-mnemo-max-express-id"));
+  if (!Number.isSafeInteger(maxExpressId) || maxExpressId < 1)
+    throw new Error("Le serveur IFC n'a pas fourni la plage des identifiants.");
+  const body = response.body;
+  return withPipeline(onBatch, signal, async (pipeline) => {
+    const decoder = new TextDecoder();
+    let pendingParts: string[] = [];
+    let cacheKey = "";
+    let stats: ParquetStreamResult["stats"] | null = null;
+    let metadata: ParquetStreamResult["metadata"] | null = null;
+    const batches: ArrayBuffer[] = [];
+    for await (const value of readChunks(body)) {
+      const chunk = decoder.decode(value, { stream: true });
+      let offset = 0;
+      while (offset < chunk.length) {
+        const end = chunk.indexOf("\n", offset);
+        pendingParts.push(chunk.slice(offset, end < 0 ? undefined : end));
+        if (end < 0) break;
+        offset = end + 1;
+        const line = pendingParts.join("");
+        pendingParts = [];
+        if (!line.startsWith("data:")) continue;
+        const event = JSON.parse(line.slice(5).trim()) as {
+          type: string;
+          cache_key?: string;
+          data?: string;
+          vertex_base?: number;
+          index_base?: number;
+          stats?: ParquetStreamResult["stats"];
+          metadata?: ParquetStreamResult["metadata"];
+          message?: string;
+        };
+        if (event.type === "start") cacheKey = event.cache_key ?? "";
+        if (event.type === "error")
+          throw new Error(event.message ?? "Traitement IFC impossible.");
+        if (event.type === "batch" && event.data) {
+          if (event.vertex_base !== undefined || event.index_base !== undefined)
+            throw new Error("Disposition des lots IFC non prise en charge.");
+          const binary = atob(event.data);
+          const bytes = new Uint8Array(binary.length);
+          for (let index = 0; index < binary.length; index += 1)
+            bytes[index] = binary.charCodeAt(index);
+          if (keepBatches) batches.push(bytes.buffer);
+          await pipeline.push(bytes.buffer);
+        }
+        if (event.type === "complete") {
+          stats = event.stats ?? null;
+          metadata = event.metadata ?? null;
+        }
+      }
+    }
+    if (!stats || !metadata || !cacheKey)
+      throw new Error("Le flux IFC s'est terminé sans résultat complet.");
+    const totalMeshes = await pipeline.finish();
+    return {
+      maxExpressId,
+      cacheKey,
+      stats,
+      metadata,
+      batches,
+      dataModel: await fetchDataModel(baseUrl, signal),
+      totalMeshes,
+    };
+  });
+}
+
+/** Decode a recording as if the server were sending it again. */
+function replay(
+  recording: IfcServerRecording,
+  onBatch: (batch: ParquetBatch) => void,
+  signal?: AbortSignal,
+) {
+  return withPipeline(onBatch, signal, async (pipeline) => {
+    for (const bytes of recording.batches) await pipeline.push(bytes);
+    return { ...recording, totalMeshes: await pipeline.finish() };
+  });
+}
+
+async function readCached({ cache, entry }: IfcServerCacheTarget) {
+  try {
+    return await cache.read(entry);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The IFC bytes stay in S3; the browser receives geometry and the decoded model.
+ * With a cache target, the encoded answers are kept so that reopening the model
+ * replays them without contacting the server.
+ */
 export function createIfcServerGeometryClient(
   baseUrl: string,
+  target?: IfcServerCacheTarget,
 ): IfcServerGeometryClient {
   return {
     async stream(onBatch, signal) {
-      const response = await withStallLimit(
-        fetch(`${baseUrl}/stream`, { method: "POST", signal }),
-      );
-      if (!response.ok || !response.body)
-        throw new Error(`Le traitement IFC a répondu HTTP ${response.status}.`);
-      const maxExpressId = Number(
-        response.headers.get("x-mnemo-max-express-id"),
-      );
-      if (!Number.isSafeInteger(maxExpressId) || maxExpressId < 1)
-        throw new Error(
-          "Le serveur IFC n'a pas fourni la plage des identifiants.",
-        );
-      const decoder = new TextDecoder();
-      let pendingParts: string[] = [];
-      let cacheKey = "";
-      let stats: ParquetStreamResult["stats"] | null = null;
-      let metadata: ParquetStreamResult["metadata"] | null = null;
-      let totalMeshes = 0;
-      for await (const value of readChunks(response.body)) {
-        const chunk = decoder.decode(value, { stream: true });
-        let offset = 0;
-        while (offset < chunk.length) {
-          const end = chunk.indexOf("\n", offset);
-          pendingParts.push(chunk.slice(offset, end < 0 ? undefined : end));
-          if (end < 0) break;
-          offset = end + 1;
-          const line = pendingParts.join("");
-          pendingParts = [];
-          if (!line.startsWith("data:")) continue;
-          const event = JSON.parse(line.slice(5).trim()) as {
-            type: string;
-            cache_key?: string;
-            data?: string;
-            batch_number?: number;
-            vertex_base?: number;
-            index_base?: number;
-            stats?: ParquetStreamResult["stats"];
-            metadata?: ParquetStreamResult["metadata"];
-            message?: string;
-          };
-          if (event.type === "start") cacheKey = event.cache_key ?? "";
-          if (event.type === "error")
-            throw new Error(event.message ?? "Traitement IFC impossible.");
-          if (event.type === "batch" && event.data) {
-            if (
-              event.vertex_base !== undefined ||
-              event.index_base !== undefined
-            )
-              throw new Error("Disposition des lots IFC non prise en charge.");
-            const binary = atob(event.data);
-            const bytes = new Uint8Array(binary.length);
-            for (let index = 0; index < binary.length; index += 1)
-              bytes[index] = binary.charCodeAt(index);
-            const startedAt = performance.now();
-            const meshes = await decodeParquetGeometry(bytes.buffer);
-            totalMeshes += meshes.length;
-            onBatch({
-              meshes,
-              batch_number: event.batch_number ?? 0,
-              decode_time_ms: performance.now() - startedAt,
-            });
-          }
-          if (event.type === "complete") {
-            stats = event.stats ?? null;
-            metadata = event.metadata ?? null;
-          }
-        }
+      const cached = target ? await readCached(target) : null;
+      let recording: IfcServerRecording & { totalMeshes: number };
+      let dataModel: DataModel;
+      try {
+        recording = cached
+          ? await replay(cached, onBatch, signal)
+          : await fetchRecording(baseUrl, onBatch, Boolean(target), signal);
+        dataModel = await decodeDataModel(recording.dataModel);
+      } catch (error) {
+        // An unreadable copy is dropped, so that a retry asks the server again.
+        if (cached && target && !signal?.aborted)
+          await target.cache.remove(target.entry).catch(() => undefined);
+        throw error;
       }
-      if (!stats || !metadata || !cacheKey)
-        throw new Error("Le flux IFC s'est terminé sans résultat complet.");
-      const result: ParquetStreamResult = {
-        cache_key: cacheKey,
-        stats,
-        metadata,
-        total_meshes: totalMeshes,
-      };
+      const { totalMeshes, ...encoded } = recording;
+      if (target && !cached)
+        void target.cache.write(target.entry, encoded).catch(() => undefined);
       return {
-        result,
-        maxExpressId,
-        dataModel: await decodeDataModel(await fetchDataModel(baseUrl, signal)),
+        result: {
+          cache_key: encoded.cacheKey,
+          stats: encoded.stats,
+          metadata: encoded.metadata,
+          total_meshes: totalMeshes,
+        },
+        maxExpressId: encoded.maxExpressId,
+        dataModel,
       };
     },
   };

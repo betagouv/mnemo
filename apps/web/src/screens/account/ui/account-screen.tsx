@@ -7,6 +7,8 @@ import Tag from "@codegouvfr/react-dsfr/Tag";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { clearIfcModelCache } from "@mnemo/ifc-viewer-adapter/model-cache";
+
 import { authClient } from "@/shared/lib/auth-client";
 import {
   acceptAccountProjectInvitation,
@@ -145,6 +147,8 @@ export function AccountScreen({
                 nativeButtonProps={{
                   onClick: async () => {
                     setPending(true);
+                    // Models copied into this browser leave with the session.
+                    await clearIfcModelCache();
                     await authClient.signOut();
                     router.replace("/connexion");
                     router.refresh();
