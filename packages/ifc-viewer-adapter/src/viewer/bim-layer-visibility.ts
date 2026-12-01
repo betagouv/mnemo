@@ -1,8 +1,8 @@
 import type { IfcDataStore } from "@ifc-lite/parser";
 import type { FederationRegistry } from "@ifc-lite/renderer";
 
-import type { IfcBimIndex } from "./bim-index";
-import { elementStorey } from "./element-storey";
+import type { IfcBimIndex } from "../loading/bim-index";
+import { elementStorey } from "../element-table/element-storey";
 import type { BimLayerTarget, LayerVisibility } from "./viewer-types";
 
 type BimLayerModel = {

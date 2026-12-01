@@ -1,7 +1,7 @@
 import type { IfcDataStore } from "@ifc-lite/parser";
 import { IfcQuery } from "@ifc-lite/query";
 
-import { elementStorey } from "./element-storey";
+import { elementStorey } from "../element-table/element-storey";
 
 export type IfcBimQuery = {
   ifcClasses?: readonly string[];

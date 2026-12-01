@@ -168,7 +168,7 @@ l'échec, la reprise et l'annulation selon le mode d'exécution retenu.
 - [Suivi du chantier dans l'issue #52](https://github.com/betagouv/mnemo/issues/52)
 
 - [ADR 0015 — Stockage S3 et traitements](../adr/0015-s3-native-ifc-and-oneoff-processing.md)
-- [Génération actuelle des plans](../../packages/ifc-viewer-adapter/src/floor-plan-generator.ts)
-- [Configuration du calcul IFC-Lite](../../packages/ifc-viewer-adapter/src/floor-plan-computation.ts)
-- [Fournisseur de contours WASM](../../packages/ifc-viewer-adapter/src/floor-plan-outline.ts)
+- [Génération actuelle des plans](../../packages/ifc-viewer-adapter/src/floor-plan/floor-plan-generator.ts)
+- [Configuration du calcul IFC-Lite](../../packages/ifc-viewer-adapter/src/floor-plan/floor-plan-computation.ts)
+- [Fournisseur de contours WASM](../../packages/ifc-viewer-adapter/src/floor-plan/floor-plan-outline.ts)
 - [Algorithme de projection IFC-Lite](https://github.com/LTplus-AG/ifc-lite/blob/main/rust/geometry/src/projection_outline.rs)

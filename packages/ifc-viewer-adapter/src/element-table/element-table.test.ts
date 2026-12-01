@@ -3,9 +3,9 @@ import type { DataTableField } from "@mnemo/contracts/data-tables";
 import { ServerEntityIndex } from "@ifc-lite/server-client";
 import { expect, it } from "vitest";
 
-import { createIfcBimIndex } from "./bim-index";
+import { createIfcBimIndex } from "../loading/bim-index";
 import { ElementTables } from "./element-table";
-import { createServerDataStore } from "./server-data-store";
+import { createServerDataStore } from "../loading/server-data-store";
 
 const storey: DataTableField = { source: "location", set: "", name: "Storey" };
 const name: DataTableField = { source: "attribute", set: "", name: "Name" };

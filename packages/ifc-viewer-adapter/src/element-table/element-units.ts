@@ -6,7 +6,7 @@ import {
   type IfcDataStore,
 } from "@ifc-lite/parser";
 
-import { getServerModel } from "./server-data-store";
+import { getServerModel } from "../loading/server-data-store";
 
 const quantityMeasures = new Map<number, string>([
   [QuantityType.Length, "IFCLENGTHMEASURE"],

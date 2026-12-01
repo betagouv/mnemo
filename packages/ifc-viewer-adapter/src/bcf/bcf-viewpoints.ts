@@ -18,14 +18,17 @@ import type {
 } from "@mnemo/contracts/bcf";
 import { indexBcfComponents } from "./bcf-components";
 import { captureBcfSnapshot } from "./bcf-snapshot";
-import type { BimLayerVisibility } from "./bim-layer-visibility";
-import type { IfcModelLoader, LoadedIfcModel } from "./ifc-model-loader";
-import type { SectionController } from "./section-controller";
+import type { BimLayerVisibility } from "../viewer/bim-layer-visibility";
+import type {
+  IfcModelLoader,
+  LoadedIfcModel,
+} from "../loading/ifc-model-loader";
+import type { SectionController } from "../section/section-controller";
 import type {
   CapturedBcfViewpoint,
   IfcViewerSnapshot,
   IfcVisualPlan,
-} from "./viewer-types";
+} from "../viewer/viewer-types";
 
 type BcfSceneContext = {
   disposed: boolean;

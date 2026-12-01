@@ -8,27 +8,27 @@ import type { FederationRegistry, Renderer } from "@ifc-lite/renderer";
 
 import type { IfcBimIndex } from "./bim-index";
 import { FederatedMeshes } from "./federated-meshes";
-import { classifyIfcGeoreferencing } from "./georeferencing";
+import { classifyIfcGeoreferencing } from "../frame/georeferencing";
 import {
   readBrowserIfc,
   readServerIfc,
   type IfcContent,
   type IfcReadSession,
 } from "./ifc-engines";
-import type { ModelAlignment } from "./model-alignment";
-import type { ProjectFrame } from "./project-frame";
+import type { ModelAlignment } from "../frame/model-alignment";
+import type { ProjectFrame } from "../frame/project-frame";
 import {
   createScenePlacement,
   projectOrigin,
   type ScenePlacement,
-} from "./scene-placement";
+} from "../frame/scene-placement";
 import type {
   IfcModelSnapshot,
   IfcProcessingSnapshot,
   IfcViewerRuntime,
   IfcViewerSnapshot,
   LoadIfcInput,
-} from "./viewer-types";
+} from "../viewer/viewer-types";
 
 export type LoadedIfcModel = {
   assetId: string;
