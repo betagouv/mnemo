@@ -60,6 +60,8 @@ export type IfcModelSnapshot = {
   fileName: string;
   phase: "downloading" | "processing" | "ready" | "error";
   meshCount: number;
+  /** Share of the model's geometry received, when the engine can tell. */
+  percent: number | null;
   entityCount: number | null;
   message: string | null;
   catalog?: IfcBimCatalog;

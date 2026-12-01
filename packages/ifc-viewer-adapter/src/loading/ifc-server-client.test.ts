@@ -68,7 +68,9 @@ function batchResponse() {
   return new Response(
     [
       'data: {"type":"start","cache_key":"server-key"}',
+      'data: {"type":"progress","processed":0,"total":4}',
       `data: {"type":"batch","batch_number":0,"data":"${batch}"}`,
+      'data: {"type":"progress","processed":4,"total":4}',
       'data: {"type":"complete","stats":{"from_cache":false},"metadata":{"entity_count":2}}',
       "",
     ].join("\n\n"),
@@ -194,6 +196,32 @@ describe("IFC server geometry client", () => {
       Array.from({ length: 100 }, (_, index) => index + 1),
     );
     expect(loaded.result.total_meshes).toBe(100);
+  });
+
+  it("reports the geometry received from the server and from the browser copy", async () => {
+    const { cache, recordings } = memoryCache();
+    const responses = [batchResponse(), new Response(new Uint8Array([9]))];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => responses.shift()!),
+    );
+    const target = { cache, entry: cacheEntry };
+    const streamed: number[] = [];
+    await createIfcServerGeometryClient("/api/ifc", target).stream(
+      () => undefined,
+      undefined,
+      (fraction) => streamed.push(fraction),
+    );
+    await vi.waitFor(() => expect(recordings.has("asset-1")).toBe(true));
+    const replayed: number[] = [];
+    await createIfcServerGeometryClient("/api/ifc", target).stream(
+      () => undefined,
+      undefined,
+      (fraction) => replayed.push(fraction),
+    );
+
+    expect(streamed).toEqual([0, 1]);
+    expect(replayed.at(-1)).toBe(1);
   });
 
   it("drops an unreadable copy so that a retry asks the server", async () => {

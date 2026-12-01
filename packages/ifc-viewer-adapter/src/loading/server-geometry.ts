@@ -21,6 +21,8 @@ export type IfcServerGeometryClient = {
   stream(
     onBatch: (batch: ParquetBatch) => void,
     signal?: AbortSignal,
+    /** Share of the geometry delivered so far, from 0 to 1. */
+    onProgress?: (fraction: number) => void,
   ): Promise<{
     result: ParquetStreamResult;
     maxExpressId: number;
@@ -86,8 +88,10 @@ function createBatchPipeline(
   decoder: ParquetGeometryDecoder,
   onBatch: (batch: ParquetBatch) => void,
   signal?: AbortSignal,
+  onGroup?: (consumedBatches: number) => void,
 ) {
   const decoding: Promise<ServerMeshData[]>[] = [];
+  let consumed = 0;
   let totalMeshes = 0;
   let batchNumber = 0;
   let pending: ServerMeshData[] = [];
@@ -100,10 +104,12 @@ function createBatchPipeline(
       decode_time_ms: 0,
     });
     pending = [];
+    onGroup?.(consumed);
   };
   const takeOne = async () => {
     const meshes = await decoding.shift()!;
     signal?.throwIfAborted();
+    consumed += 1;
     totalMeshes += meshes.length;
     for (const mesh of meshes) pending.push(mesh);
     if (performance.now() - sliceStart < sliceMs) return;
@@ -134,9 +140,10 @@ async function withPipeline<T>(
   onBatch: (batch: ParquetBatch) => void,
   signal: AbortSignal | undefined,
   run: (pipeline: ReturnType<typeof createBatchPipeline>) => Promise<T>,
+  onGroup?: (consumedBatches: number) => void,
 ) {
   const decoder = createParquetGeometryDecoder();
-  const pipeline = createBatchPipeline(decoder, onBatch, signal);
+  const pipeline = createBatchPipeline(decoder, onBatch, signal, onGroup);
   try {
     return await run(pipeline);
   } finally {
@@ -151,6 +158,7 @@ async function fetchRecording(
   onBatch: (batch: ParquetBatch) => void,
   keepBatches: boolean,
   signal?: AbortSignal,
+  onProgress?: (fraction: number) => void,
 ): Promise<IfcServerRecording & { totalMeshes: number }> {
   const response = await withStallLimit(
     fetch(`${baseUrl}/stream`, { method: "POST", signal }),
@@ -188,8 +196,16 @@ async function fetchRecording(
           stats?: ParquetStreamResult["stats"];
           metadata?: ParquetStreamResult["metadata"];
           message?: string;
+          processed?: number;
+          total?: number;
         };
         if (event.type === "start") cacheKey = event.cache_key ?? "";
+        if (
+          event.type === "progress" &&
+          event.total &&
+          event.processed !== undefined
+        )
+          onProgress?.(Math.min(1, event.processed / event.total));
         if (event.type === "error")
           throw new Error(event.message ?? "Traitement IFC impossible.");
         if (event.type === "batch" && event.data) {
@@ -228,11 +244,18 @@ function replay(
   recording: IfcServerRecording,
   onBatch: (batch: ParquetBatch) => void,
   signal?: AbortSignal,
+  onProgress?: (fraction: number) => void,
 ) {
-  return withPipeline(onBatch, signal, async (pipeline) => {
-    for (const bytes of recording.batches) await pipeline.push(bytes);
-    return { ...recording, totalMeshes: await pipeline.finish() };
-  });
+  const count = recording.batches.length;
+  return withPipeline(
+    onBatch,
+    signal,
+    async (pipeline) => {
+      for (const bytes of recording.batches) await pipeline.push(bytes);
+      return { ...recording, totalMeshes: await pipeline.finish() };
+    },
+    (consumed) => onProgress?.(consumed / count),
+  );
 }
 
 async function readCached({ cache, entry }: IfcServerCacheTarget) {
@@ -253,14 +276,20 @@ export function createIfcServerGeometryClient(
   target?: IfcServerCacheTarget,
 ): IfcServerGeometryClient {
   return {
-    async stream(onBatch, signal) {
+    async stream(onBatch, signal, onProgress) {
       const cached = target ? await readCached(target) : null;
       let recording: IfcServerRecording & { totalMeshes: number };
       let dataModel: DataModel;
       try {
         recording = cached
-          ? await replay(cached, onBatch, signal)
-          : await fetchRecording(baseUrl, onBatch, Boolean(target), signal);
+          ? await replay(cached, onBatch, signal, onProgress)
+          : await fetchRecording(
+              baseUrl,
+              onBatch,
+              Boolean(target),
+              signal,
+              onProgress,
+            );
         dataModel = await decodeDataModel(recording.dataModel);
       } catch (error) {
         // An unreadable copy is dropped, so that a retry asks the server again.
