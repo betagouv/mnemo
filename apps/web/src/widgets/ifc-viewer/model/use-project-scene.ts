@@ -3,7 +3,7 @@ import {
   createEmptyViewerSnapshot,
   IfcViewerController,
   pruneIfcModelCache,
-  type IfcModelCacheScope,
+  type IfcModelCacheAccess,
 } from "@mnemo/ifc-viewer-adapter";
 import type { ProjectMapReference } from "@mnemo/contracts/map-reference";
 import { openAssetResultSchema } from "@mnemo/contracts/assets";
@@ -19,7 +19,7 @@ import {
 
 function loadIfcSource(
   controller: IfcViewerController,
-  cache: IfcModelCacheScope,
+  cache: IfcModelCacheAccess,
   source: ViewerIfcSource,
 ) {
   const { projectId } = cache;
@@ -40,13 +40,13 @@ function loadIfcSource(
 }
 
 export function useProjectScene({
-  cacheOwnerId,
+  cache,
   ifcSources,
   mapReference,
   pointCloudSources,
   projectId,
 }: {
-  cacheOwnerId: string;
+  cache: { ownerId: string; secret: string };
   ifcSources: ViewerIfcSource[];
   mapReference: ProjectMapReference | null;
   pointCloudSources: ViewerPointCloudSource[];
@@ -60,10 +60,7 @@ export function useProjectScene({
   const [accessError, setAccessError] = useState<string | null>(null);
   const [failedAssetId, setFailedAssetId] = useState<string | null>(null);
   const ifcSourcesRef = useRef(ifcSources);
-  const cacheScopeRef = useRef<IfcModelCacheScope>({
-    ownerId: cacheOwnerId,
-    projectId,
-  });
+  const cacheScopeRef = useRef<IfcModelCacheAccess>({ ...cache, projectId });
   const mapReferenceRef = useRef(mapReference);
   const getViewer = useCallback(() => controllerRef.current, []);
 
@@ -98,12 +95,12 @@ export function useProjectScene({
       attributeFilter: ["data-fr-theme"],
     });
     const unsubscribe = controller.subscribe(setSnapshot);
-    const cache = cacheScopeRef.current;
+    const cacheAccess = cacheScopeRef.current;
     void (async () => {
       try {
         // Deleted models and other accounts' copies leave before anything loads.
         await pruneIfcModelCache(
-          cache,
+          cacheAccess,
           ifcSourcesRef.current.map((source) => source.assetId),
         );
         await controller.init();
@@ -111,7 +108,7 @@ export function useProjectScene({
         for (const source of ifcSourcesRef.current) {
           if (cancelled) return;
           try {
-            await loadIfcSource(controller, cache, source);
+            await loadIfcSource(controller, cacheAccess, source);
           } catch (error) {
             if (!cancelled) {
               setFailedAssetId(source.assetId);

@@ -29,6 +29,10 @@ function setup(availableBytes = Infinity) {
   return { cache: createIndexedDbModelCache(environment), environment };
 }
 
+/** 256-bit secrets, as the server delivers them. */
+const secret = btoa(String.fromCharCode(...new Uint8Array(32).fill(1)));
+const renewedSecret = btoa(String.fromCharCode(...new Uint8Array(32).fill(2)));
+
 const entry = (
   assetId: string,
   projectId = "project-1",
@@ -37,9 +41,59 @@ const entry = (
   ownerId,
   projectId,
   assetId,
+  secret,
 });
 
+/** Every record the cache keeps, as stored. */
+function storedRecords(indexedDB: IDBFactory) {
+  return new Promise<unknown[]>((resolve) => {
+    const open = indexedDB.open("mnemo-ifc-models");
+    open.onsuccess = () => {
+      const transaction = open.result.transaction(
+        ["entries", "payloads"],
+        "readonly",
+      );
+      const entries = transaction.objectStore("entries").getAll();
+      const payloads = transaction.objectStore("payloads").getAll();
+      transaction.oncomplete = () =>
+        resolve([...entries.result, ...payloads.result]);
+    };
+  });
+}
+
+const bytesOf = (value: unknown): number[] =>
+  value instanceof ArrayBuffer
+    ? [...new Uint8Array(value)]
+    : Array.isArray(value)
+      ? value.flatMap(bytesOf)
+      : value && typeof value === "object"
+        ? Object.values(value).flatMap(bytesOf)
+        : [];
+
 describe("IFC model cache", () => {
+  it("stores copies encrypted, and never the secret", async () => {
+    const { cache, environment } = setup();
+    await cache.write(entry("a"), recording(64));
+
+    const stored = await storedRecords(environment.indexedDB);
+    expect(JSON.stringify(stored)).not.toContain(secret);
+    expect(JSON.stringify(stored)).not.toContain("server-key");
+    // The batch was 64 bytes of 7: no stored buffer keeps that run.
+    expect(bytesOf(stored).join(",")).not.toContain(
+      Array.from({ length: 16 }, () => 7).join(","),
+    );
+  });
+
+  it("drops a copy that a renewed secret cannot open", async () => {
+    const { cache } = setup();
+    await cache.write(entry("a"), recording(16));
+
+    await expect(
+      cache.read({ ...entry("a"), secret: renewedSecret }),
+    ).resolves.toBeNull();
+    await expect(cache.read(entry("a"))).resolves.toBeNull();
+  });
+
   it("returns the recording the server sent, byte for byte", async () => {
     const { cache } = setup();
     await cache.write(entry("a"), recording(16));

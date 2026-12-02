@@ -1,5 +1,11 @@
 import type { ParquetStreamResult } from "@ifc-lite/server-client";
 
+import {
+  openRecording,
+  sealRecording,
+  type SealedRecording,
+} from "./ifc-model-cipher";
+
 /** What the IFC server sent for one model, kept encoded to replay it offline. */
 export type IfcServerRecording = {
   maxExpressId: number;
@@ -11,9 +17,14 @@ export type IfcServerRecording = {
   dataModel: ArrayBuffer;
 };
 
-/** Whose copy of which model a cache entry is. */
+/** Whose copies a cache entry belongs to. */
 export type IfcModelCacheScope = { ownerId: string; projectId: string };
-export type IfcModelCacheEntry = IfcModelCacheScope & { assetId: string };
+/**
+ * A scope with the member's secret, delivered by the server for the project.
+ * Copies are encrypted with it, and it is never stored in the browser.
+ */
+export type IfcModelCacheAccess = IfcModelCacheScope & { secret: string };
+export type IfcModelCacheEntry = IfcModelCacheAccess & { assetId: string };
 
 export type IfcModelCache = {
   read(entry: IfcModelCacheEntry): Promise<IfcServerRecording | null>;
@@ -35,27 +46,29 @@ const databaseVersion = 1;
 const entryStore = "entries";
 const payloadStore = "payloads";
 /** Bump when the recording changes shape or older recordings must be discarded. */
-const ifcRecordingFormat = 1;
+const ifcRecordingFormat = 2;
 /** One model never takes the whole origin quota. */
 const entryMaxBytes = 1.5 * 1024 ** 3;
 /** Free space kept after a write, so that the origin never runs out. */
 export const ifcCacheQuotaHeadroomBytes = 128 * 1024 ** 2;
 
-type EntryRecord = IfcModelCacheEntry & {
+/** Stored beside each copy, in clear: identifiers only, never the secret. */
+type EntryRecord = IfcModelCacheScope & {
+  assetId: string;
   key: string;
   format: number;
   bytes: number;
   lastUsedAt: number;
 };
-type PayloadRecord = { key: string; recording: IfcServerRecording };
+type PayloadRecord = { key: string; sealed: SealedRecording };
 
 const entryKey = ({ ownerId, assetId }: IfcModelCacheEntry) =>
   `${ownerId}/${assetId}`;
 
-function recordingBytes({ batches, dataModel }: IfcServerRecording) {
+function sealedBytes({ salt, header, dataModel, batches }: SealedRecording) {
   return batches.reduce(
     (total, batch) => total + batch.byteLength,
-    dataModel.byteLength,
+    salt.byteLength + header.byteLength + dataModel.byteLength,
   );
 }
 
@@ -182,19 +195,30 @@ export function createIndexedDbModelCache({
         ),
       ]);
       if (!record && !payload) return null;
-      if (!record || !payload || record.format !== ifcRecordingFormat) {
+      const recording =
+        record && payload && record.format === ifcRecordingFormat
+          ? await openRecording(entry.secret, entry.assetId, payload.sealed)
+              // A renewed or revoked secret leaves the copy unreadable.
+              .catch(() => null)
+          : null;
+      if (!recording) {
         await remove([key]);
         return null;
       }
       const touched = (await open()).transaction(entryStore, "readwrite");
       touched.objectStore(entryStore).put({ ...record, lastUsedAt: now() });
       void completion(touched).catch(() => undefined);
-      return payload.recording;
+      return recording;
     },
 
     async write(entry, recording) {
       const key = entryKey(entry);
-      const bytes = recordingBytes(recording);
+      const sealed = await sealRecording(
+        entry.secret,
+        entry.assetId,
+        recording,
+      );
+      const bytes = sealedBytes(sealed);
       if (bytes > entryMaxBytes) return;
       const missing =
         bytes + ifcCacheQuotaHeadroomBytes - (await availableBytes());
@@ -203,8 +227,11 @@ export function createIndexedDbModelCache({
         [entryStore, payloadStore],
         "readwrite",
       );
+      const { ownerId, projectId, assetId } = entry;
       transaction.objectStore(entryStore).put({
-        ...entry,
+        ownerId,
+        projectId,
+        assetId,
         key,
         format: ifcRecordingFormat,
         bytes,
@@ -212,7 +239,7 @@ export function createIndexedDbModelCache({
       } satisfies EntryRecord);
       transaction
         .objectStore(payloadStore)
-        .put({ key, recording } satisfies PayloadRecord);
+        .put({ key, sealed } satisfies PayloadRecord);
       await completion(transaction);
     },
 

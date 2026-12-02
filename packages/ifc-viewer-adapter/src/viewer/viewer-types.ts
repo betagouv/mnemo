@@ -16,7 +16,7 @@ import type { IfcBimCatalog, IfcBimIndex } from "../loading/bim-index";
 import type { IfcGeoreferencingStatus } from "../frame/georeferencing";
 import type {
   IfcModelCacheEntry,
-  IfcModelCacheScope,
+  IfcModelCacheAccess,
 } from "../loading/ifc-model-cache";
 import type { IfcPositioningIssue } from "../frame/model-alignment";
 import type { SceneNorth } from "../frame/scene-north";
@@ -190,8 +190,8 @@ export type LoadIfcInput = {
   downloadUrl: string | (() => Promise<string>);
   processing?:
     { engine: "browser" } | { engine: "rust"; serverBaseUrl: string };
-  /** Keeps the server's answers in this browser so the model reopens offline. */
-  cache?: IfcModelCacheScope;
+  /** Keeps the server's answers, encrypted, so the model reopens offline. */
+  cache?: IfcModelCacheAccess;
 };
 
 type LoadPointCloudBase = {

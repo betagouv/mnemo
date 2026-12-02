@@ -57,6 +57,7 @@ function memoryCache() {
 }
 
 const cacheEntry: IfcModelCacheEntry = {
+  secret: "c2VjcmV0",
   ownerId: "user-1",
   projectId: "project-1",
   assetId: "asset-1",

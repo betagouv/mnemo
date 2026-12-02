@@ -36,6 +36,16 @@ export const auth = betterAuth({
       }
     },
     revokeSessionsOnPasswordReset: true,
+    // Browser copies of IFC models made before the reset become unreadable.
+    onPasswordReset: async ({ user }) => {
+      const { getIfcCacheKeyService } =
+        await import("@/server/ifc/ifc-cache-key-service-factory");
+      try {
+        await getIfcCacheKeyService().rotateForUser(user.id);
+      } catch {
+        console.error("IFC cache key rotation failed after a password reset");
+      }
+    },
   },
   emailVerification: {
     sendOnSignUp: true,

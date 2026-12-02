@@ -122,7 +122,7 @@ function createLoader(reference: ProjectMapReference | null = null) {
       fileName: `${assetId}.ifc`,
       downloadUrl: "",
       processing: { engine: "rust", serverBaseUrl: assetId },
-      cache: { ownerId: "user-1", projectId: "project-1" },
+      cache: { ownerId: "user-1", projectId: "project-1", secret: "c2VjcmV0" },
     });
   return { loader, load, loadCached, models };
 }
@@ -199,7 +199,12 @@ it("asks the server client to keep the model under its account and project", asy
   await loadCached("a");
   await load("b");
   expect(cacheEntries).toEqual([
-    { ownerId: "user-1", projectId: "project-1", assetId: "a" },
+    {
+      ownerId: "user-1",
+      projectId: "project-1",
+      secret: "c2VjcmV0",
+      assetId: "a",
+    },
     undefined,
   ]);
 });
