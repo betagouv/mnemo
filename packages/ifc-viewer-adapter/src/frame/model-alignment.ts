@@ -1,14 +1,15 @@
 import {
+  applySpatialPlacement,
   localViewerToProjected,
   NORMAL_COORD_THRESHOLD_M,
   resolveSpatialPlacement,
   type MeshData,
   type ModelSpatialReference,
   type SpatialAffineTransform,
-  type SpatialFrameOffset,
 } from "@ifc-lite/geometry";
-import { ifcToViewerAxes } from "@ifc-lite/geometry/world-frame";
 import type { MapReference } from "@mnemo/contracts/map-reference";
+
+import type { BakedFrame } from "./baked-frame";
 
 export type IfcPositioningIssue =
   | "no-georeference"
@@ -19,6 +20,7 @@ export type IfcPositioningIssue =
   | "missing-grid"
   | "approximate-datum"
   | "assumed-map-coordinates"
+  | "map-coordinates-without-crs"
   | "different-vertical-datum";
 
 export type Point = readonly [number, number, number];
@@ -31,6 +33,11 @@ export type ModelAlignment = {
 
 /** National grids start hundreds of kilometres from their origin. */
 const minimumMapMetres = 100_000;
+
+/** Whether authored Y-up geometry lies at national grid scale. */
+export function isAtMapScale(center: Point) {
+  return Math.hypot(center[0], center[2]) >= minimumMapMetres;
+}
 
 /** Whether authored Y-up geometry already lies at the conversion's map position. */
 export function isAtMapPosition(center: Point, map: MapReference) {
@@ -59,12 +66,14 @@ export function mapFrame(reference: MapReference): MapReference {
 /**
  * Some exporters place geometry at absolute map coordinates and repeat them in
  * the map conversion, others omit the conversion. Read both as map coordinates.
+ * Without a conversion, the site elevation gives the height of the authored zero.
  */
 export function interpretReference(
   declared: MapReference | null,
   project: MapReference | null,
   center: Point,
-): { reference: MapReference | null; assumed: boolean } {
+  authoredZeroHeight: number,
+): { reference: MapReference | null; assumption: IfcPositioningIssue | null } {
   if (declared)
     return isAtMapPosition(center, declared)
       ? {
@@ -72,12 +81,18 @@ export function interpretReference(
             ...mapFrame(declared),
             orthogonalHeight: declared.orthogonalHeight,
           },
-          assumed: true,
+          assumption: "assumed-map-coordinates",
         }
-      : { reference: declared, assumed: false };
+      : { reference: declared, assumption: null };
   return project && isAtMapPosition(center, project)
-    ? { reference: mapFrame(project), assumed: true }
-    : { reference: null, assumed: false };
+    ? {
+        reference: {
+          ...mapFrame(project),
+          orthogonalHeight: authoredZeroHeight,
+        },
+        assumption: "map-coordinates-without-crs",
+      }
+    : { reference: null, assumption: null };
 }
 
 function spatialReference(
@@ -228,9 +243,8 @@ export async function alignModel(
 /** Centre of the authored geometry in Y-up metres. */
 export function modelCenter(
   meshes: readonly MeshData[],
-  rtc: SpatialFrameOffset,
+  bakedFrame: BakedFrame,
 ): Point {
-  const offset = ifcToViewerAxes(rtc);
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (const { origin, positions } of meshes)
@@ -240,8 +254,8 @@ export function modelCenter(
         min[axis] = Math.min(min[axis]!, value);
         max[axis] = Math.max(max[axis]!, value);
       }
-  const center = min.map((value, axis) =>
+  const [x, y, z] = min.map((value, axis) =>
     Number.isFinite(value) ? (value + max[axis]!) / 2 : 0,
   );
-  return [center[0]! + offset.x, center[1]! + offset.y, center[2]! + offset.z];
+  return applySpatialPlacement(bakedFrame, x!, y!, z!);
 }

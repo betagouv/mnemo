@@ -65,6 +65,7 @@ function createLoader(reference: ProjectMapReference | null = null) {
           if (placement instanceof Error) throw placement;
           return {
             maxExpressId: 42,
+            site: null,
             dataModel: {
               entities: ServerEntityIndex.fromRows([]),
             } as unknown as DataModel,

@@ -411,6 +411,7 @@ function createHarness({
           return {
             result,
             maxExpressId: 42,
+            site: null,
             dataModel: {
               entities: ServerEntityIndex.fromRows([
                 {

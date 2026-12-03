@@ -12,6 +12,7 @@ const recording: IfcServerRecording = {
   metadata: { entity_count: 3 } as IfcServerRecording["metadata"],
   batches: [new Uint8Array([1, 2]).buffer, new Uint8Array([3]).buffer],
   dataModel: new Uint8Array([4, 5, 6]).buffer,
+  site: null,
 };
 
 const bytes = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)];

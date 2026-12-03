@@ -238,7 +238,7 @@ export class IfcModelLoader {
 
   private async position(
     assetId: string,
-    { georeference, lengthUnitScale, rtc }: IfcContent,
+    { georeference, lengthUnitScale, bakedFrame, siteHeight }: IfcContent,
     meshes: readonly MeshData[],
     signal: AbortSignal,
   ): Promise<PlacedModel & { origin: SpatialFrameOffset }> {
@@ -246,14 +246,15 @@ export class IfcModelLoader {
       assetId,
       georeference,
       lengthUnitScale,
-      rtc,
+      bakedFrame,
+      siteHeight,
       meshes,
     });
     signal.throwIfAborted();
-    const origin = this.sceneOrigin ?? projectOrigin(transform, rtc);
+    const origin = this.sceneOrigin ?? projectOrigin(transform, bakedFrame);
     return {
       origin,
-      placement: createScenePlacement(transform, rtc, origin),
+      placement: createScenePlacement(transform, bakedFrame, origin),
       issues,
     };
   }

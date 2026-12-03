@@ -24,6 +24,8 @@ function describeIssue(issue: IfcPositioningIssue, crs: string) {
       return `La conversion depuis « ${crs} » nécessite une grille indisponible : la maquette conserve ses coordonnées locales.`;
     case "approximate-datum":
       return `La conversion depuis « ${crs} » est approchée, à quelques mètres près.`;
+    case "map-coordinates-without-crs":
+      return "La géométrie est déjà en coordonnées cartographiques, sans système déclaré : celui du dossier est supposé, avec l’altitude du site (RefElevation) quand elle est renseignée.";
     case "assumed-map-coordinates":
       return "La géométrie est déjà en coordonnées cartographiques : la conversion déclarée ou absente a été adaptée.";
     case "different-vertical-datum":
@@ -35,6 +37,7 @@ function describeIssue(issue: IfcPositioningIssue, crs: string) {
 const needsAnotherModel = new Set<IfcPositioningIssue>([
   "no-georeference",
   "site-only",
+  "map-coordinates-without-crs",
 ]);
 
 export function describeModelWarnings(model: Model, modelCount: number) {

@@ -2,7 +2,6 @@ import {
   DEFAULT_HUNG_JOB_TIMEOUT_MS,
   type GeometryProcessor,
   type MeshData,
-  type SpatialFrameOffset,
 } from "@ifc-lite/geometry";
 import { renderFrameWorldOffset } from "@ifc-lite/geometry/world-frame";
 import {
@@ -12,10 +11,16 @@ import {
 } from "@ifc-lite/parser";
 
 import {
+  offsetFrame,
+  sitePlacementFrame,
+  type BakedFrame,
+} from "../frame/baked-frame";
+import {
   fromServerGeoreferencing,
   type IfcGeoreference,
 } from "../frame/georeferencing";
 import { createServerDataStore } from "./server-data-store";
+import { readSiteHeight } from "./site-height";
 import {
   toBrowserMeshBatch,
   type IfcServerGeometryClient,
@@ -32,8 +37,10 @@ export type IfcContent = {
   store: IfcDataStore;
   georeference: IfcGeoreference | null;
   lengthUnitScale: number | undefined;
-  /** Offset the engine removed from the authored coordinates, Z up. */
-  rtc: SpatialFrameOffset;
+  /** Maps the engine's coordinates to the authored ones. */
+  bakedFrame: BakedFrame;
+  /** Height of the IfcSite origin in the authored coordinates, metres. */
+  siteHeight: number | null;
   skippedElements: number;
   processing: IfcProcessingSnapshot;
 };
@@ -65,7 +72,7 @@ export async function readServerIfc(
   // The highest Express ID is known only when the geometry ends.
   session.reserveIds(serverReservedIds);
   session.onProcessing();
-  const { dataModel, maxExpressId, result } = await client.stream(
+  const { dataModel, maxExpressId, result, site } = await client.stream(
     (batch) => session.onMeshes(toBrowserMeshBatch(batch.meshes)),
     session.signal,
     (fraction) => session.onScenePercent(Math.floor(fraction * 100)),
@@ -75,6 +82,9 @@ export async function readServerIfc(
     throw new Error("Identifiants IFC hors de la plage de fédération.");
   const { metadata } = result;
   const [x, y, z] = metadata.coordinate_info?.origin_shift ?? [0, 0, 0];
+  const bakedFrame = site?.verticesInSiteFrame
+    ? sitePlacementFrame(site.placement)
+    : offsetFrame({ x, y, z });
   return {
     store: createServerDataStore(
       dataModel,
@@ -85,7 +95,8 @@ export async function readServerIfc(
     ),
     georeference: fromServerGeoreferencing(metadata.georeferencing),
     lengthUnitScale: metadata.length_unit_scale,
-    rtc: { x, y, z },
+    bakedFrame,
+    siteHeight: site?.placement[14] ?? null,
     skippedElements: 0,
     processing: {
       engine: "rust",
@@ -119,7 +130,8 @@ export async function readBrowserIfc(
     store,
     georeference: extractGeoreferencingOnDemand(store),
     lengthUnitScale: store.lengthUnitScale,
-    rtc: renderFrameWorldOffset(completed.coordinateInfo),
+    bakedFrame: offsetFrame(renderFrameWorldOffset(completed.coordinateInfo)),
+    siteHeight: readSiteHeight(store),
     skippedElements: completed.skippedHungElements?.expressIds.length ?? 0,
     processing: { engine: "browser", cacheKey: null, cacheHit: null },
   };

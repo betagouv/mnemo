@@ -6,26 +6,13 @@ import {
 } from "@ifc-lite/geometry";
 import { ifcToViewerAxes } from "@ifc-lite/geometry/world-frame";
 
+import { composeFrames, identityFrame, type BakedFrame } from "./baked-frame";
+
 export type ScenePlacement = {
   moves: boolean;
   place: (mesh: MeshData) => MeshData;
   /** Convert an authored elevation to the scene's vertical axis. */
   elevation: (authored: number) => number;
-};
-
-const identity: SpatialAffineTransform = {
-  m00: 1,
-  m01: 0,
-  m02: 0,
-  tx: 0,
-  m10: 0,
-  m11: 1,
-  m12: 0,
-  ty: 0,
-  m20: 0,
-  m21: 0,
-  m22: 1,
-  tz: 0,
 };
 
 function transformVectors(
@@ -50,25 +37,26 @@ function transformVectors(
 }
 
 /**
- * Place streamed meshes in the scene. `rtc` and `renderOrigin` are the Z-up offsets
- * removed from authored and project coordinates. Translation stays in each mesh's
- * f64 origin, so that vertices keep their f32 precision at map coordinates.
+ * Place streamed meshes in the scene. `bakedFrame` maps the engine's output to the
+ * model's authored coordinates; `renderOrigin` is the Z-up offset removed from
+ * project coordinates. Translation stays in each mesh's f64 origin, so that
+ * vertices keep their f32 precision at map coordinates.
  */
 export function createScenePlacement(
   alignment: SpatialAffineTransform | null,
-  rtc: SpatialFrameOffset,
+  bakedFrame: BakedFrame,
   renderOrigin: SpatialFrameOffset,
 ): ScenePlacement {
-  const transform = alignment ?? identity;
-  const source = ifcToViewerAxes(rtc);
+  const authoredToProject = alignment ?? identityFrame;
+  const transform = composeFrames(authoredToProject, bakedFrame);
   const target = ifcToViewerAxes(renderOrigin);
-  const toScene = (x: number, y: number, z: number) => {
-    const project = applySpatialPlacement(
-      transform,
-      x + source.x,
-      y + source.y,
-      z + source.z,
-    );
+  const toScene = (
+    frame: SpatialAffineTransform,
+    x: number,
+    y: number,
+    z: number,
+  ) => {
+    const project = applySpatialPlacement(frame, x, y, z);
     return [
       project[0] - target.x,
       project[1] - target.y,
@@ -76,18 +64,20 @@ export function createScenePlacement(
     ] as [number, number, number];
   };
   const linear = { ...transform, tx: 0, ty: 0, tz: 0 };
-  const turns = (Object.keys(identity) as (keyof typeof identity)[]).some(
-    (key) => Math.abs(linear[key] - identity[key]) > 1e-12,
+  const turns = (Object.keys(identityFrame) as (keyof BakedFrame)[]).some(
+    (key) => Math.abs(linear[key] - identityFrame[key]) > 1e-12,
   );
-  const moves = turns || toScene(0, 0, 0).some((value) => value !== 0);
+  const moves =
+    turns || toScene(transform, 0, 0, 0).some((value) => value !== 0);
   return {
     moves,
-    elevation: (authored) => toScene(0, authored - source.y, 0)[1],
+    elevation: (authored) =>
+      toScene(authoredToProject, bakedFrame.tx, authored, bakedFrame.tz)[1],
     place: (mesh) =>
       moves
         ? {
             ...mesh,
-            origin: toScene(...(mesh.origin ?? [0, 0, 0])),
+            origin: toScene(transform, ...(mesh.origin ?? [0, 0, 0])),
             ...(turns
               ? {
                   positions: transformVectors(mesh.positions, linear, false),
@@ -106,9 +96,13 @@ export function createScenePlacement(
 /** Project coordinates (Z up) that bring this model next to the scene origin. */
 export function projectOrigin(
   alignment: SpatialAffineTransform | null,
-  rtc: SpatialFrameOffset,
+  bakedFrame: BakedFrame,
 ): SpatialFrameOffset {
-  const { x, y, z } = ifcToViewerAxes(rtc);
-  const project = applySpatialPlacement(alignment ?? identity, x, y, z);
+  const project = applySpatialPlacement(
+    alignment ?? identityFrame,
+    bakedFrame.tx,
+    bakedFrame.ty,
+    bakedFrame.tz,
+  );
   return { x: project[0], y: 0 - project[2], z: project[1] };
 }
