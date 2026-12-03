@@ -10,5 +10,8 @@
   },
   "dependencies": {
     "@ifc-lite/server-bin": "2.0.1"
+  },
+  "overrides": {
+    "tar": "^8.0.2"
   }
 }
