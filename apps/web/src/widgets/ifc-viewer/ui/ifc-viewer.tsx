@@ -436,6 +436,7 @@ export function ProjectViewer({
         />
 
         <ViewerLoadStatus
+          ifcSources={ifcSources}
           snapshot={snapshot}
           accessError={accessError}
           pointCloudFailures={pointCloudFailures}

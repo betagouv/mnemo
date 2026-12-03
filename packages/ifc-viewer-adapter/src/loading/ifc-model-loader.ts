@@ -167,6 +167,12 @@ export class IfcModelLoader {
         onParserPercent: (parserPercent) => {
           if (!signal.aborted) this.host.updateSnapshot({ parserPercent });
         },
+        onScenePercent: (percent) => {
+          if (signal.aborted) return;
+          // Hundreds of progress events arrive: only a new percent is published.
+          if (percent !== this.modelSnapshot(input.assetId)?.percent)
+            this.host.updateModelSnapshot(input.assetId, { percent });
+        },
         reserveIds: (maxExpressId) => meshes.reserveIds(maxExpressId),
         onMeshes: (batch) => {
           if (signal.aborted) return;
@@ -320,6 +326,7 @@ export class IfcModelLoader {
       fileName,
       phase: "downloading",
       meshCount: 0,
+      percent: null,
       entityCount: null,
       message: null,
     });
@@ -340,11 +347,14 @@ export class IfcModelLoader {
     });
   }
 
+  private modelSnapshot(assetId: string) {
+    return this.host
+      .getSnapshot()
+      .models.find((model) => model.assetId === assetId);
+  }
+
   private receivedMeshes(assetId: string) {
-    return (
-      this.host.getSnapshot().models.find((model) => model.assetId === assetId)
-        ?.meshCount ?? 0
-    );
+    return this.modelSnapshot(assetId)?.meshCount ?? 0;
   }
 
   private countMeshes(assetId: string, count: number) {

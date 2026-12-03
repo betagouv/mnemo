@@ -1,0 +1,167 @@
+.panel {
+  position: absolute;
+  z-index: 1;
+  top: 1rem;
+  left: 50%;
+  box-sizing: border-box;
+  width: min(calc(100% - 2rem), 28rem);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-default-grey);
+  color: var(--text-default-grey);
+  background: var(--background-default-grey);
+  box-shadow: 0 6px 18px rgb(0 0 18 / 16%);
+  transform: translateX(-50%);
+}
+
+.status {
+  margin: 0;
+  color: var(--text-mention-grey);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.125rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+
+.fileName {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.percent {
+  flex: none;
+  color: var(--text-action-high-blue-france);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The DSFR has no progress component: a native bar in DSFR colours. */
+.bar {
+  display: block;
+  width: 100%;
+  height: 0.25rem;
+  margin-top: 0.5rem;
+  overflow: hidden;
+  border: 0;
+  background: var(--background-contrast-grey);
+  appearance: none;
+}
+
+.bar::-webkit-progress-bar {
+  background: var(--background-contrast-grey);
+}
+
+.bar::-webkit-progress-value {
+  background: var(--background-action-high-blue-france);
+  transition: width 0.2s ease-out;
+}
+
+.bar::-moz-progress-bar {
+  background: var(--background-action-high-blue-france);
+}
+
+.bar:indeterminate {
+  background: linear-gradient(
+      90deg,
+      transparent 0 35%,
+      var(--background-action-high-blue-france) 35% 65%,
+      transparent 65%
+    )
+    0 0 / 200% 100% var(--background-contrast-grey);
+  animation: indeterminate 1.4s linear infinite;
+}
+
+.bar:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+
+.bar:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+
+@keyframes indeterminate {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar:indeterminate {
+    animation: none;
+  }
+}
+
+.accordion {
+  margin-top: 0.625rem;
+  margin-bottom: -0.5rem;
+}
+
+/* The card already closes the block: only the separator above remains. */
+.accordion::before {
+  box-shadow: inset 0 1px 0 0 var(--border-default-grey);
+}
+
+/* A compact disclosure: the DSFR's default insets suit full-width pages. */
+.accordion :global(.fr-accordion__btn) {
+  padding: 0.5rem 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.accordion .collapse {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.files {
+  max-height: min(16rem, 40vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.25rem 0;
+  color: var(--text-mention-grey);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.file[data-state="active"] {
+  color: var(--text-title-grey);
+  font-weight: 700;
+}
+
+.file[data-state="done"] > span:first-child {
+  color: var(--text-default-success);
+}
+
+.file[data-state="active"] > span:first-child {
+  color: var(--text-action-high-blue-france);
+}
+
+.file[data-state="failed"] > span:first-child,
+.file[data-state="failed"] .fileStatus {
+  color: var(--text-default-warning);
+}
+
+.fileStatus {
+  font-variant-numeric: tabular-nums;
+}

@@ -42,6 +42,8 @@ export type IfcReadSession = {
   signal: AbortSignal;
   onProcessing: () => void;
   onParserPercent: (percent: number) => void;
+  /** Share of the geometry received, for engines that know the total. */
+  onScenePercent: (percent: number) => void;
   /** Called once, before the first meshes. */
   reserveIds: (maxExpressId: number) => void;
   onMeshes: (meshes: MeshData[]) => void;
@@ -66,6 +68,7 @@ export async function readServerIfc(
   const { dataModel, maxExpressId, result } = await client.stream(
     (batch) => session.onMeshes(toBrowserMeshBatch(batch.meshes)),
     session.signal,
+    (fraction) => session.onScenePercent(Math.floor(fraction * 100)),
   );
   session.signal.throwIfAborted();
   if (maxExpressId > serverReservedIds)
