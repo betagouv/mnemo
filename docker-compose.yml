@@ -91,7 +91,7 @@ services:
     build:
       context: .
       dockerfile: infrastructure/ifc-lite-server/Dockerfile
-    image: mnemo-ifc-lite-server:2.0.0
+    image: mnemo-ifc-lite-server:2.0.1-mnemo.1
     environment:
       PORT: 8080
       RUST_LOG: info

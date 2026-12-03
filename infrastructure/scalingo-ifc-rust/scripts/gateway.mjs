@@ -20,7 +20,7 @@ if (!token || !storageEndpoint || !bucket) {
 
 const allowedOrigin = new URL(storageEndpoint).origin;
 const rust = spawn(
-  process.env.IFC_SERVER_BINARY ?? "./node_modules/.bin/ifc-lite-server",
+  process.env.IFC_SERVER_BINARY ?? "./bin/ifc-lite-server",
   [],
   { env: { ...process.env, PORT: String(upstreamPort) }, stdio: "inherit" },
 );

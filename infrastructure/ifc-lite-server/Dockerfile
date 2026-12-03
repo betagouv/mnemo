@@ -1,8 +1,10 @@
 FROM node:22-bookworm-slim AS downloader
 
-RUN npm install --global @ifc-lite/server-bin@2.0.0 \
-  && ifc-lite-server download \
-  && cp /usr/local/lib/node_modules/@ifc-lite/server-bin/.cache/ifc-lite-server /ifc-lite-server
+# The same pinned, checksum-verified binary as Scalingo (ADR 0024).
+WORKDIR /server
+COPY infrastructure/scalingo-ifc-rust/ifc-lite-server.json ./
+COPY infrastructure/scalingo-ifc-rust/scripts/install-server.mjs ./scripts/
+RUN node scripts/install-server.mjs && cp bin/ifc-lite-server /ifc-lite-server
 
 FROM node:22-bookworm-slim AS runtime
 
