@@ -74,6 +74,7 @@ export function ProjectViewer({
   assistantConfigured,
   assistantMcpConfigured,
   bcfPermissions,
+  ifcCache,
   ifcSources,
   initialBcfTopics,
   initialFloorPlans,
@@ -99,6 +100,8 @@ export function ProjectViewer({
     createComment: boolean;
     createViewpoint: boolean;
   };
+  /** The signed-in account and its secret for this project's model copies. */
+  ifcCache: { ownerId: string; secret: string };
   ifcSources: ViewerIfcSource[];
   initialBcfTopics: BcfTopicSummary[];
   initialFloorPlans: SavedFloorPlan[];
@@ -130,6 +133,7 @@ export function ProjectViewer({
     reloadPointClouds,
     retry,
   } = useProjectScene({
+    cache: ifcCache,
     ifcSources,
     mapReference,
     pointCloudSources,

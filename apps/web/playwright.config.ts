@@ -48,6 +48,9 @@ export default defineConfig({
           S3_ENDPOINT: process.env.S3_ENDPOINT ?? "http://localhost:9200",
           S3_PUBLIC_ENDPOINT:
             process.env.S3_PUBLIC_ENDPOINT ?? "http://localhost:9200",
+          // The IFC server reads originals from inside the Compose network.
+          S3_PROCESSING_ENDPOINT:
+            process.env.S3_PROCESSING_ENDPOINT ?? "http://minio:9000",
           S3_REGION: process.env.S3_REGION ?? "us-east-1",
           S3_SECRET_KEY: process.env.S3_SECRET_KEY ?? "mnemo-local-password",
         },

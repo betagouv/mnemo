@@ -25,6 +25,11 @@ export {
 export type { PointCloudTransform } from "@mnemo/point-cloud-viewer-adapter";
 export { createEmptyViewerSnapshot } from "./viewer/viewer-snapshot";
 export {
+  pruneIfcModelCache,
+  type IfcModelCacheAccess,
+  type IfcModelCacheScope,
+} from "./loading/ifc-model-cache";
+export {
   createIfcServerGeometryClient,
   toBrowserMeshBatch,
   toBrowserMeshData,

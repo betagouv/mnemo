@@ -2,6 +2,8 @@ import { usePointCloudLayers } from "@/features/configure-point-cloud";
 import {
   createEmptyViewerSnapshot,
   IfcViewerController,
+  pruneIfcModelCache,
+  type IfcModelCacheAccess,
 } from "@mnemo/ifc-viewer-adapter";
 import type { ProjectMapReference } from "@mnemo/contracts/map-reference";
 import { openAssetResultSchema } from "@mnemo/contracts/assets";
@@ -17,9 +19,10 @@ import {
 
 function loadIfcSource(
   controller: IfcViewerController,
-  projectId: string,
+  cache: IfcModelCacheAccess,
   source: ViewerIfcSource,
 ) {
+  const { projectId } = cache;
   return controller.loadIfc({
     assetId: source.assetId,
     fileName: source.fileName,
@@ -31,15 +34,19 @@ function loadIfcSource(
       return downloadUrl;
     },
     processing: source.processing,
+    // Only the server's answers are cached: they are what large models wait for.
+    ...(source.processing.engine === "rust" ? { cache } : {}),
   });
 }
 
 export function useProjectScene({
+  cache,
   ifcSources,
   mapReference,
   pointCloudSources,
   projectId,
 }: {
+  cache: { ownerId: string; secret: string };
   ifcSources: ViewerIfcSource[];
   mapReference: ProjectMapReference | null;
   pointCloudSources: ViewerPointCloudSource[];
@@ -53,6 +60,7 @@ export function useProjectScene({
   const [accessError, setAccessError] = useState<string | null>(null);
   const [failedAssetId, setFailedAssetId] = useState<string | null>(null);
   const ifcSourcesRef = useRef(ifcSources);
+  const cacheScopeRef = useRef<IfcModelCacheAccess>({ ...cache, projectId });
   const mapReferenceRef = useRef(mapReference);
   const getViewer = useCallback(() => controllerRef.current, []);
 
@@ -87,14 +95,20 @@ export function useProjectScene({
       attributeFilter: ["data-fr-theme"],
     });
     const unsubscribe = controller.subscribe(setSnapshot);
+    const cacheAccess = cacheScopeRef.current;
     void (async () => {
       try {
+        // Deleted models and other accounts' copies leave before anything loads.
+        await pruneIfcModelCache(
+          cacheAccess,
+          ifcSourcesRef.current.map((source) => source.assetId),
+        );
         await controller.init();
         if (cancelled) return;
         for (const source of ifcSourcesRef.current) {
           if (cancelled) return;
           try {
-            await loadIfcSource(controller, projectId, source);
+            await loadIfcSource(controller, cacheAccess, source);
           } catch (error) {
             if (!cancelled) {
               setFailedAssetId(source.assetId);
@@ -144,7 +158,7 @@ export function useProjectScene({
       setFailedAssetId(null);
 
       try {
-        await loadIfcSource(controller, projectId, source);
+        await loadIfcSource(controller, cacheScopeRef.current, source);
       } catch (error) {
         setFailedAssetId(source.assetId);
         setAccessError(
@@ -154,7 +168,8 @@ export function useProjectScene({
         setRetrying(false);
       }
     },
-    [projectId],
+    // The cache scope carries the project; the hook remounts with it.
+    [],
   );
 
   return {

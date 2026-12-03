@@ -1,11 +1,26 @@
-import type { DataModel } from "@ifc-lite/server-client";
+import {
+  decodeDataModel,
+  type DataModel,
+  type MeshData,
+} from "@ifc-lite/server-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type {
+  IfcModelCache,
+  IfcModelCacheEntry,
+  IfcServerRecording,
+} from "./ifc-model-cache";
 import { createIfcServerGeometryClient } from "./server-geometry";
 
 vi.mock("@ifc-lite/server-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@ifc-lite/server-client")>()),
   decodeDataModel: vi.fn(async () => ({}) as DataModel),
+  // Each test batch holds the express IDs of its meshes.
+  decodeParquetGeometry: vi.fn(async (bytes: ArrayBuffer) =>
+    [...new Uint8Array(bytes)].map(
+      (expressId) => ({ express_id: expressId }) as MeshData,
+    ),
+  ),
 }));
 
 const streamBody = [
@@ -20,7 +35,46 @@ function geometryResponse() {
   });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.mocked(decodeDataModel).mockClear();
+});
+
+function memoryCache() {
+  const recordings = new Map<string, IfcServerRecording>();
+  const cache: IfcModelCache = {
+    read: async ({ assetId }) => recordings.get(assetId) ?? null,
+    write: async ({ assetId }, recording) => {
+      recordings.set(assetId, recording);
+    },
+    remove: async ({ assetId }) => {
+      recordings.delete(assetId);
+    },
+    prune: async () => undefined,
+    clear: async () => recordings.clear(),
+  };
+  return { cache, recordings };
+}
+
+const cacheEntry: IfcModelCacheEntry = {
+  secret: "c2VjcmV0",
+  ownerId: "user-1",
+  projectId: "project-1",
+  assetId: "asset-1",
+};
+
+function batchResponse() {
+  const batch = btoa(String.fromCharCode(11, 12));
+  return new Response(
+    [
+      'data: {"type":"start","cache_key":"server-key"}',
+      `data: {"type":"batch","batch_number":0,"data":"${batch}"}`,
+      'data: {"type":"complete","stats":{"from_cache":false},"metadata":{"entity_count":2}}',
+      "",
+    ].join("\n\n"),
+    { headers: { "x-mnemo-max-express-id": "200000000" } },
+  );
+}
 
 describe("IFC server geometry client", () => {
   it("waits for a pending data model instead of decoding the 202 response", async () => {
@@ -74,5 +128,112 @@ describe("IFC server geometry client", () => {
 
     await expect(loading).rejects.toMatchObject({ name: "AbortError" });
     expect(fetch.mock.calls).toHaveLength(2);
+  });
+
+  it("reopens a model from the browser copy without contacting the server", async () => {
+    const { cache, recordings } = memoryCache();
+    const responses = [batchResponse(), new Response(new Uint8Array([9]))];
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      responses.shift()!,
+    );
+    vi.stubGlobal("fetch", fetch);
+    const target = { cache, entry: cacheEntry };
+
+    const first: number[] = [];
+    await createIfcServerGeometryClient("/api/ifc", target).stream((batch) =>
+      first.push(...batch.meshes.map((mesh) => mesh.express_id)),
+    );
+    await vi.waitFor(() => expect(recordings.has("asset-1")).toBe(true));
+    const second: number[] = [];
+    const reopened = await createIfcServerGeometryClient(
+      "/api/ifc",
+      target,
+    ).stream((batch) =>
+      second.push(...batch.meshes.map((mesh) => mesh.express_id)),
+    );
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(second).toEqual(first);
+    expect(second).toEqual([11, 12]);
+    expect(reopened.maxExpressId).toBe(200_000_000);
+    expect(reopened.result).toMatchObject({
+      cache_key: "server-key",
+      total_meshes: 2,
+      metadata: { entity_count: 2 },
+    });
+    expect(
+      new Uint8Array(vi.mocked(decodeDataModel).mock.calls[1]![0]),
+    ).toEqual(new Uint8Array([9]));
+  });
+
+  it("hands the small recorded batches to the scene in groups", async () => {
+    const { cache, recordings } = memoryCache();
+    recordings.set("asset-1", {
+      maxExpressId: 200,
+      cacheKey: "server-key",
+      stats: {} as IfcServerRecording["stats"],
+      metadata: {} as IfcServerRecording["metadata"],
+      batches: Array.from(
+        { length: 100 },
+        (_, index) => new Uint8Array([index + 1]).buffer,
+      ),
+      dataModel: new ArrayBuffer(0),
+    });
+    vi.stubGlobal("fetch", vi.fn());
+    const groups: number[][] = [];
+
+    const loaded = await createIfcServerGeometryClient("/api/ifc", {
+      cache,
+      entry: cacheEntry,
+    }).stream((batch) =>
+      groups.push(batch.meshes.map((mesh) => mesh.express_id)),
+    );
+
+    expect(groups.length).toBeLessThan(100);
+    expect(groups.flat()).toEqual(
+      Array.from({ length: 100 }, (_, index) => index + 1),
+    );
+    expect(loaded.result.total_meshes).toBe(100);
+  });
+
+  it("drops an unreadable copy so that a retry asks the server", async () => {
+    const { cache, recordings } = memoryCache();
+    recordings.set("asset-1", {
+      maxExpressId: 1,
+      cacheKey: "server-key",
+      stats: {} as IfcServerRecording["stats"],
+      metadata: {} as IfcServerRecording["metadata"],
+      batches: [],
+      dataModel: new ArrayBuffer(0),
+    });
+    vi.mocked(decodeDataModel).mockRejectedValueOnce(new Error("corrupt"));
+    vi.stubGlobal("fetch", vi.fn());
+
+    await expect(
+      createIfcServerGeometryClient("/api/ifc", {
+        cache,
+        entry: cacheEntry,
+      }).stream(() => undefined),
+    ).rejects.toThrow("corrupt");
+    expect(recordings.has("asset-1")).toBe(false);
+  });
+
+  it("loads from the server when the browser copy cannot be read", async () => {
+    const { cache } = memoryCache();
+    cache.read = async () => {
+      throw new Error("IndexedDB unavailable");
+    };
+    const responses = [batchResponse(), new Response(new Uint8Array([9]))];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => responses.shift()!),
+    );
+
+    const loaded = await createIfcServerGeometryClient("/api/ifc", {
+      cache,
+      entry: cacheEntry,
+    }).stream(() => undefined);
+
+    expect(loaded.result.total_meshes).toBe(2);
   });
 });

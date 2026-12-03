@@ -10,6 +10,7 @@ import { getAssistantThreadService } from "@/server/assistant/assistant-thread-s
 import { resolvePageActor } from "@/server/auth/resolve-actor";
 import { getBcfTopicService } from "@/server/bcf/bcf-topic-service-factory";
 import { getDataTableService } from "@/server/data-tables/data-table-service-factory";
+import { getIfcCacheKeyService } from "@/server/ifc/ifc-cache-key-service-factory";
 import { getMapReferenceService } from "@/server/ifc/map-reference-service-factory";
 import { getPointCloudSettingsService } from "@/server/point-clouds/point-cloud-settings-service-factory";
 import { getPointCloudSourceService } from "@/server/point-clouds/point-cloud-source-service-factory";
@@ -41,6 +42,7 @@ export async function ProjectViewerScreen({
     mapReference,
     dataTables,
     bcfTopics,
+    ifcCacheSecret,
   ] = await Promise.all([
     getAssetService().list(actorId, project.id),
     getFloorPlanService().list(actorId, project.id),
@@ -51,6 +53,7 @@ export async function ProjectViewerScreen({
     canReadBcf
       ? getBcfTopicService().summaries(actorId, project.id)
       : Promise.resolve([]),
+    getIfcCacheKeyService().find(actorId, project.id),
   ]);
   // The oldest model loads first, so that it defines the project's frame.
   const ifcSources = assets
@@ -161,6 +164,7 @@ export async function ProjectViewerScreen({
         <ProjectViewer
           assistantConfigured={isAssistantConfigured()}
           assistantMcpConfigured={isIfcMcpConfigured()}
+          ifcCache={{ ownerId: actorId, secret: ifcCacheSecret }}
           ifcSources={ifcSources}
           assistantSessions={assistantSessions}
           initialBcfTopics={bcfTopics}

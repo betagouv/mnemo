@@ -1,3 +1,7 @@
+/** Let the browser render and handle events before the work goes on. */
+export const nextTask = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 /** The IFC gateway sends a heartbeat every 15 seconds while it processes a model. */
 const stallLimitMs = 120_000;
 

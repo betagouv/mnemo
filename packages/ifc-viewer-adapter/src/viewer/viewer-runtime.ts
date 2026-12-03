@@ -13,6 +13,7 @@ import {
 } from "@mnemo/point-cloud-viewer-adapter";
 
 import { createIfcBimIndex } from "../loading/bim-index";
+import { browserIfcModelCache } from "../loading/ifc-model-cache";
 import { createIfcServerGeometryClient } from "../loading/server-geometry";
 import { getServerEntity } from "../loading/server-data-store";
 import type { IfcElementDetails, IfcViewerRuntime } from "./viewer-types";
@@ -96,7 +97,13 @@ export function createDefaultRuntime(): IfcViewerRuntime {
     createRenderer: (canvas) => new Renderer(canvas),
     createGeometryProcessor: () => new GeometryProcessor(),
     createParser: () => new IfcParser(),
-    createServerClient: createIfcServerGeometryClient,
+    createServerClient: (serverBaseUrl, cacheEntry) => {
+      const cache = cacheEntry && browserIfcModelCache();
+      return createIfcServerGeometryClient(
+        serverBaseUrl,
+        cache && cacheEntry ? { cache, entry: cacheEntry } : undefined,
+      );
+    },
     readElementDetails,
     createBimIndex: createIfcBimIndex,
     createPointCloudStream,

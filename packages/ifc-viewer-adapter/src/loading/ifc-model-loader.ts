@@ -22,6 +22,7 @@ import {
   projectOrigin,
   type ScenePlacement,
 } from "../frame/scene-placement";
+import { nextTask } from "./transfer";
 import type {
   IfcModelSnapshot,
   IfcProcessingSnapshot,
@@ -77,8 +78,6 @@ function* batches<T>(items: readonly T[], size: number) {
   for (let start = 0; start < items.length; start += size)
     yield items.slice(start, start + size);
 }
-
-const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 type PlacedModel = {
   placement: ScenePlacement;
@@ -208,13 +207,16 @@ export class IfcModelLoader {
   }
 
   private read(
-    { downloadUrl, processing }: LoadIfcInput,
+    { assetId, cache, downloadUrl, processing }: LoadIfcInput,
     session: IfcReadSession,
   ) {
     const { runtime } = this.host;
     return processing?.engine === "rust"
       ? readServerIfc(
-          runtime.createServerClient(processing.serverBaseUrl),
+          runtime.createServerClient(
+            processing.serverBaseUrl,
+            cache && { ...cache, assetId },
+          ),
           session,
         )
       : readBrowserIfc(
