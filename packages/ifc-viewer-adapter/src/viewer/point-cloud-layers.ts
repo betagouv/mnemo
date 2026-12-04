@@ -3,6 +3,7 @@ import {
   composePointCloudTransform,
   detectPointCloudFormat,
   type PointCloudFormat,
+  type PointCloudGeoreference,
   type PointCloudLodView,
   type PointCloudCopcStreamHandle,
   type PointCloudCopcStreamOptions,
@@ -10,6 +11,7 @@ import {
   type PointCloudTransform,
 } from "@mnemo/point-cloud-viewer-adapter";
 
+import type { IfcPositioningIssue } from "../frame/model-alignment";
 import type {
   IfcViewerRuntime,
   LoadPointCloudInput,
@@ -33,8 +35,17 @@ type PointCloudLoad = {
   stream: PointCloudStreamHandle | null;
   copc: PointCloudCopcStreamHandle | null;
   transform: PointCloudTransform;
+  georeference: PointCloudGeoreference | null;
+  /** Native cloud coordinates to the scene, before the saved transform. */
+  placement: Float64Array | null;
   pointBudget: number;
   lastLodSignature: string | null;
+};
+
+export type PointCloudPlacement = {
+  /** Null keeps the cloud's own coordinates, origin removed. */
+  matrix: Float64Array | null;
+  issues: IfcPositioningIssue[];
 };
 
 type PointCloudLayerHost = {
@@ -48,7 +59,13 @@ type PointCloudLayerHost = {
   isDisposed: () => boolean;
   onSnapshot: (assetId: string, update: Partial<PointCloudSnapshot>) => void;
   onRemove: (assetId: string) => void;
+  placePointCloud: (
+    georeference: PointCloudGeoreference,
+  ) => Promise<PointCloudPlacement>;
 };
+
+const modelMatrix = (load: PointCloudLoad) =>
+  composePointCloudTransform(load.transform, load.placement);
 
 /** Owns point-cloud GPU handles and streams; the viewer owns only the scene. */
 export class PointCloudLayers {
@@ -79,6 +96,8 @@ export class PointCloudLayers {
       stream: null,
       copc: null,
       transform: input.transform,
+      georeference: null,
+      placement: null,
       pointBudget: input.maxPointsInMemory,
       lastLodSignature: null,
     };
@@ -141,10 +160,7 @@ export class PointCloudLayers {
           ifcType: "IfcPointCloud",
         });
         load.handles.set("preview", handle);
-        this.host.renderer.setPointCloudTransform(
-          handle,
-          composePointCloudTransform(load.transform),
-        );
+        this.host.renderer.setPointCloudTransform(handle, modelMatrix(load));
         this.host.onSnapshot(input.assetId, {
           totalPointCount: info.totalPointCount,
           sampleStride: info.stride,
@@ -196,15 +212,18 @@ export class PointCloudLayers {
       "signal" | "onOpen" | "onSwap" | "onError"
     > = {
       signal: load.abort.signal,
-      onOpen: (info) => {
+      onOpen: async (info) => {
         if (this.loads.get(input.assetId) !== load) return;
         this.host.onSnapshot(input.assetId, {
           totalPointCount: info.totalPointCount,
         });
+        load.georeference = info.georeference;
+        // Place before the first points, so that the cloud never jumps.
+        await this.place(input.assetId, load);
       },
       onSwap: ({ add, remove, pointCount, nodeCount, complete }) => {
         if (this.loads.get(input.assetId) !== load) return;
-        const transform = composePointCloudTransform(load.transform);
+        const transform = modelMatrix(load);
 
         // Apply the complete resident-set swap before requesting a frame.
         for (const { nodeId, chunk } of add) {
@@ -255,6 +274,37 @@ export class PointCloudLayers {
     await stream.ready;
   }
 
+  /** Place every georeferenced cloud again, once the project frame or scene origin changes. */
+  async refreshPlacements() {
+    await Promise.all(
+      [...this.loads].map(([assetId, load]) => this.place(assetId, load)),
+    );
+  }
+
+  private async place(assetId: string, load: PointCloudLoad) {
+    if (!load.georeference) return;
+    const { matrix, issues } = await this.host
+      .placePointCloud(load.georeference)
+      .catch((): PointCloudPlacement => ({
+        matrix: null,
+        issues: ["unknown-crs"],
+      }));
+    if (this.loads.get(assetId) !== load) return;
+    this.host.onSnapshot(assetId, { positioningIssues: issues });
+    if (sameMatrix(load.placement, matrix)) return;
+    load.placement = matrix;
+    this.applyModelMatrix(load);
+  }
+
+  private applyModelMatrix(load: PointCloudLoad) {
+    const matrix = modelMatrix(load);
+    for (const handle of load.handles.values())
+      this.host.renderer.setPointCloudTransform(handle, matrix);
+    load.lastLodSignature = null;
+    this.updateLod();
+    this.host.renderer.requestRender();
+  }
+
   private clearHandles(load: PointCloudLoad) {
     for (const handle of load.handles.values()) {
       this.host.renderer.removePointCloudAsset(handle);
@@ -303,15 +353,7 @@ export class PointCloudLayers {
     if (!load) return;
 
     load.transform = transform;
-    for (const handle of load.handles.values()) {
-      this.host.renderer.setPointCloudTransform(
-        handle,
-        composePointCloudTransform(transform),
-      );
-    }
-    load.lastLodSignature = null;
-    this.updateLod();
-    this.host.renderer.requestRender();
+    this.applyModelMatrix(load);
   }
 
   updateLod() {
@@ -337,15 +379,15 @@ export class PointCloudLayers {
 
     for (const load of this.loads.values()) {
       if (!load.copc) continue;
-      const modelMatrix = composePointCloudTransform(load.transform);
-      const signature = `${baseSignature}:${load.pointBudget}:${[...modelMatrix]
+      const matrix = modelMatrix(load);
+      const signature = `${baseSignature}:${load.pointBudget}:${[...matrix]
         .map((value) => Math.round(value * 100_000))
         .join(":")}`;
       if (signature === load.lastLodSignature) continue;
       load.lastLodSignature = signature;
       const view: PointCloudLodView = {
         viewProjectionMatrix,
-        modelMatrix,
+        modelMatrix: matrix,
         cameraPosition: [position.x, position.y, position.z],
         verticalFovRadians: camera.getFOV(),
         viewportHeight: Math.max(1, this.host.canvas.height),
@@ -367,4 +409,9 @@ export class PointCloudLayers {
     this.loads.clear();
     this.requests.clear();
   }
+}
+
+function sameMatrix(left: Float64Array | null, right: Float64Array | null) {
+  if (!left || !right) return left === right;
+  return left.every((value, index) => value === right[index]);
 }

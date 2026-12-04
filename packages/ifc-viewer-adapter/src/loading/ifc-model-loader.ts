@@ -104,6 +104,11 @@ export class IfcModelLoader {
     return this.sceneOrigin ?? { x: 0, y: 0, z: 0 };
   }
 
+  /** Whether a model has fixed the scene origin. */
+  get hasSceneOrigin() {
+    return this.sceneOrigin !== null;
+  }
+
   get generation() {
     return this.loadGeneration;
   }
