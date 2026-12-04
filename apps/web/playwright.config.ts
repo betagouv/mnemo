@@ -22,6 +22,8 @@ export default defineConfig({
   use: {
     baseURL: externalBaseUrl ?? "http://127.0.0.1:3100",
     trace: "on-first-retry",
+    screenshot:
+      process.env.MNEMO_QA_SCREENSHOTS === "1" ? "on" : "only-on-failure",
   },
   webServer: externalBaseUrl
     ? undefined

@@ -6,6 +6,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+.evidence/
 .turbo/
 *.tsbuildinfo
 packages/database/src/generated/prisma/
