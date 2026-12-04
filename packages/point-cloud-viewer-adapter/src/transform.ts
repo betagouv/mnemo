@@ -4,8 +4,9 @@ export type PointCloudTransform = {
   scale: [number, number, number];
 };
 
-function multiply(left: Float32Array, right: Float32Array) {
-  const output = new Float32Array(16);
+/** Column-major 4 × 4 product, in f64. */
+function multiply(left: ArrayLike<number>, right: ArrayLike<number>) {
+  const output = new Float64Array(16);
 
   for (let column = 0; column < 4; column += 1) {
     for (let row = 0; row < 4; row += 1) {
@@ -24,7 +25,20 @@ function radians(degrees: number) {
   return (degrees * Math.PI) / 180;
 }
 
-export function composePointCloudTransform({
+/**
+ * The layer's column-major model matrix: the georeferenced placement, if any,
+ * then the transform saved with the layer. Composed in f64 because the
+ * placement may carry large translations.
+ */
+export function composePointCloudTransform(
+  transform: PointCloudTransform,
+  georeferenced: Float64Array | null = null,
+): Float64Array {
+  const layer = layerMatrix(transform);
+  return georeferenced ? multiply(layer, georeferenced) : layer;
+}
+
+function layerMatrix({
   position: [x, y, z],
   rotationDegrees: [rotationX, rotationY, rotationZ],
   scale: [scaleX, scaleY, scaleZ],
@@ -38,7 +52,7 @@ export function composePointCloudTransform({
   const sinY = Math.sin(yRadians);
   const cosZ = Math.cos(zRadians);
   const sinZ = Math.sin(zRadians);
-  const translation = new Float32Array([
+  const translation = new Float64Array([
     1,
     0,
     0,
@@ -56,7 +70,7 @@ export function composePointCloudTransform({
     z,
     1,
   ]);
-  const rotateX = new Float32Array([
+  const rotateX = new Float64Array([
     1,
     0,
     0,
@@ -74,7 +88,7 @@ export function composePointCloudTransform({
     0,
     1,
   ]);
-  const rotateY = new Float32Array([
+  const rotateY = new Float64Array([
     cosY,
     0,
     -sinY,
@@ -92,7 +106,7 @@ export function composePointCloudTransform({
     0,
     1,
   ]);
-  const rotateZ = new Float32Array([
+  const rotateZ = new Float64Array([
     cosZ,
     sinZ,
     0,
@@ -110,7 +124,7 @@ export function composePointCloudTransform({
     0,
     1,
   ]);
-  const scaling = new Float32Array([
+  const scaling = new Float64Array([
     scaleX,
     0,
     0,

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { composePointCloudTransform } from "./transform";
 
 function transformPoint(
-  matrix: Float32Array,
+  matrix: Float64Array,
   [x, y, z]: [number, number, number],
 ) {
   return [
@@ -32,5 +32,21 @@ describe("composePointCloudTransform", () => {
     });
 
     expect(transformPoint(matrix, [0, 0, 1])).toEqual([0, 1, 0]);
+  });
+
+  it("applies the saved transform after the georeferenced placement", () => {
+    const placement = new Float64Array([
+      0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 100, 200, 3, 1,
+    ]);
+    const matrix = composePointCloudTransform(
+      {
+        position: [1, 0, 0],
+        rotationDegrees: [-90, 0, 0],
+        scale: [1, 1, 1],
+      },
+      placement,
+    );
+
+    expect(transformPoint(matrix, [1, 0, 0])).toEqual([101, 3, -201]);
   });
 });

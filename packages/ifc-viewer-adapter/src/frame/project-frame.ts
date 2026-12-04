@@ -7,6 +7,7 @@ import type {
   MapReference,
   ProjectMapReference,
 } from "@mnemo/contracts/map-reference";
+import type { PointCloudGeoreference } from "@mnemo/point-cloud-viewer-adapter";
 import {
   classifyIfcGeoreferencing,
   readMapReference,
@@ -29,6 +30,7 @@ import {
 } from "./model-alignment";
 import { identityFrame, type BakedFrame } from "./baked-frame";
 import { findSceneNorth, type SceneNorth } from "./scene-north";
+import { alignPointCloud } from "./point-cloud-placement";
 
 export type ProjectFrameOptions = {
   /** The frame persisted with the project, if any. */
@@ -116,6 +118,11 @@ export class ProjectFrame {
     return assumption
       ? { ...alignment, issues: [...alignment.issues, assumption] }
       : alignment;
+  }
+
+  /** Point clouds follow the frame and never define it. */
+  alignPointCloud(cloud: PointCloudGeoreference) {
+    return alignPointCloud(cloud, this.reference);
   }
 
   /** North is located once, at the first model placed in the project frame. */

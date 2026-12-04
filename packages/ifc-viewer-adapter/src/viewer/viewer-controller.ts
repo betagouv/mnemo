@@ -22,7 +22,10 @@ import type {
   CreateBcfTopicInput,
 } from "@mnemo/contracts/bcf";
 import { MIN_ISOLATION_CONTEXT_OPACITY } from "@mnemo/contracts/bim-filters";
-import type { PointCloudTransform } from "@mnemo/point-cloud-viewer-adapter";
+import type {
+  PointCloudGeoreference,
+  PointCloudTransform,
+} from "@mnemo/point-cloud-viewer-adapter";
 import type { IfcBimQuery, IfcElementSummary } from "../loading/bim-index";
 import { BimLayerVisibility } from "./bim-layer-visibility";
 import { ElementTables } from "../element-table/element-table";
@@ -31,7 +34,11 @@ import {
   type LoadedIfcModel,
 } from "../loading/ifc-model-loader";
 import { ProjectFrame, type ProjectFrameOptions } from "../frame/project-frame";
-import { PointCloudLayers } from "./point-cloud-layers";
+import { pointCloudSceneMatrix } from "../frame/point-cloud-placement";
+import {
+  PointCloudLayers,
+  type PointCloudPlacement,
+} from "./point-cloud-layers";
 import { switchProjectionAtVisibleSurface } from "./projection-switch";
 import { SceneInteractions } from "./scene-interactions";
 import { SectionController } from "../section/section-controller";
@@ -152,6 +159,7 @@ export class IfcViewerController {
   private colorOverrides = new Map<number, [number, number, number, number]>();
   private selectionIsolationBase: IfcVisualPlan | null = null;
   private readonly pointCloudLayers: PointCloudLayers;
+  private readonly projectFrame: ProjectFrame;
   private projectionSwitchGeneration = 0;
   private backgroundColor: [number, number, number, number] = [
     0.97, 0.97, 0.985, 1,
@@ -165,13 +173,14 @@ export class IfcViewerController {
     this.runtime = runtime;
     this.renderer = runtime.createRenderer(canvas);
     this.measurementPicking = new MeasurementPicking(this.renderer);
+    this.projectFrame = new ProjectFrame(projectFrame, (north) =>
+      this.updateSnapshot({ north }),
+    );
     this.modelLoader = new IfcModelLoader({
       renderer: this.renderer,
       federation: this.federation,
       models: this.models,
-      projectFrame: new ProjectFrame(projectFrame, (north) =>
-        this.updateSnapshot({ north }),
-      ),
+      projectFrame: this.projectFrame,
       runtime,
       initialize: () => this.init(),
       isDisposed: () => this.disposed,
@@ -179,7 +188,11 @@ export class IfcViewerController {
       updateSnapshot: (update) => this.updateSnapshot(update),
       updateModelSnapshot: (assetId, update) =>
         this.updateModelSnapshot(assetId, update),
-      onModelReady: () => this.layerVisibility.rebuild(),
+      onModelReady: () => {
+        this.layerVisibility.rebuild();
+        // The first model fixes the scene origin, and may define the frame.
+        void this.pointCloudLayers.refreshPlacements();
+      },
     });
     this.layerVisibility = new BimLayerVisibility(this.models, this.federation);
     this.pointCloudLayers = new PointCloudLayers({
@@ -196,6 +209,7 @@ export class IfcViewerController {
             (pointCloud) => pointCloud.assetId !== assetId,
           ),
         }),
+      placePointCloud: (georeference) => this.placePointCloud(georeference),
     });
     this.sections = new SectionController(
       this.renderer,
@@ -1284,6 +1298,23 @@ export class IfcViewerController {
         next,
       ],
     });
+  }
+
+  private async placePointCloud(
+    georeference: PointCloudGeoreference,
+  ): Promise<PointCloudPlacement> {
+    const alignment = await this.projectFrame.alignPointCloud(georeference);
+    // Before any model, the cloud keeps its own coordinates; models placed
+    // later fix the scene origin and place it again.
+    if (!alignment.placed || !this.modelLoader.hasSceneOrigin)
+      return { matrix: null, issues: alignment.issues };
+    return {
+      matrix: pointCloudSceneMatrix(
+        alignment.transform,
+        this.modelLoader.renderOrigin,
+      ),
+      issues: alignment.issues,
+    };
   }
 
   private updatePointCloudSnapshot(

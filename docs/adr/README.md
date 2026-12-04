@@ -68,3 +68,5 @@ same change as a new record.
 | [0023](0023-browser-cache-for-server-processed-ifc.md) | Encrypted browser cache for server-processed IFC models | Accepted |
 
 | [0024](0024-ifc-lite-server-from-fork.md) | IFC-Lite server built from the Mnemo fork | Proposed |
+
+| [0025](0025-georeferenced-point-clouds-in-project-frame.md) | Georeferenced point clouds in the project frame | Proposed |

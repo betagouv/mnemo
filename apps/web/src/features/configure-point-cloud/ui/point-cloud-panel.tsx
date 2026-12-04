@@ -7,6 +7,7 @@ import type {
 } from "@mnemo/ifc-viewer-adapter";
 import Accordion from "@codegouvfr/react-dsfr/Accordion";
 import { useState } from "react";
+import { describePointCloudWarnings } from "@/entities/viewer";
 import { updatePointCloudSettings } from "@/server/point-clouds/actions";
 import { InlineDisclosure } from "@/shared/ui/inline-disclosure";
 import { VisibilityCheckbox } from "@/shared/ui/visibility-checkbox";
@@ -195,6 +196,13 @@ export function PointCloudPanel({
                   {pointCloud?.message ? (
                     <p className={styles.error}>{pointCloud.message}</p>
                   ) : null}
+                  {pointCloud
+                    ? describePointCloudWarnings(pointCloud).map((warning) => (
+                        <p className={styles.error} key={warning}>
+                          {warning}
+                        </p>
+                      ))
+                    : null}
 
                   <div className={styles.axisLabels} aria-hidden="true">
                     <span />
@@ -254,8 +262,9 @@ export function PointCloudPanel({
                     </label>
                   </div>
                   <p>
-                    Les CRS sont indicatifs : ajustez l’alignement pour placer
-                    le relevé dans la scène.
+                    Un relevé qui déclare son système de coordonnées est recalé
+                    sur les maquettes du dossier ; la transformation corrige ce
+                    placement. Les CRS saisis ici sont indicatifs.
                   </p>
 
                   <button
