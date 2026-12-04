@@ -28,7 +28,8 @@ Un signal sans effet visible (refactorisation, déplacement de balisage) : une l
 Les captures viennent d'un scénario Playwright rejouable, pas de clics à la main : on rejoue le même scénario sur `main` et sur la branche, et les captures s'apparient par nom.
 
 - Un fichier par fonctionnalité : `apps/web/tests/evidence/<feature>.evidence.ts`. Le compléter s'il existe, sinon le créer sur le modèle de `data-tables.evidence.ts`.
-- Fixtures : `demoProject` crée un dossier avec `Ifc4_SampleHouse.ifc` ; `openViewer(page, demoProject)` attend la scène prête ; `evidence.capture("nom")` prend clair et sombre (`{ themes: ["light"] }`, `{ target: locator }` pour un panneau seul).
+- Fixtures : `demoProject` crée la **maison de démonstration** (`apps/web/tests/fixtures/demo-maison/`) : 6 maquettes fédérées dans 6 systèmes de coordonnées et 4 remarques BCF commentées. Le relevé `maison.laz` s'ajoute avec `test.use({ demo: { bcf: true, pointCloud: true } })` (une minute de conversion de plus) ; `{ bcf: false }` l'allège. `openViewer(page, demoProject)` attend la scène prête ; `evidence.capture("nom")` prend clair et sombre (`{ themes: ["light"] }`, `{ target: locator }` pour un panneau seul).
+- Données manquantes pour l'écran à montrer (mesures, plan enregistré, filtre…) : les créer dans le scénario par l'interface, ou enrichir `demo-house.ts` si plusieurs scénarios en ont besoin. Ne jamais revenir à un projet de la base locale.
 - Nommer les captures d'après l'état montré (`panneau-ouvert`, `groupe-par-niveau`), jamais `step1`. Un nom = un état, identique avant et après.
 - Ces scénarios ne sont pas des tests : peu d'assertions, juste celles qui garantissent que l'écran est prêt. Ils ne tournent pas en CI.
 - Données : seulement le projet de démonstration. Jamais une maquette de la base locale (les PR sont publiques).

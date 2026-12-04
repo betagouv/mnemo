@@ -5,8 +5,8 @@ test("tableaux de données", async ({ page, demoProject, evidence }) => {
   await evidence.capture("viewer");
 
   await page.getByRole("button", { name: "Données", exact: true }).click();
-  await page.getByRole("button", { name: "Pièces et surfaces" }).click();
+  await page.getByRole("button", { name: "Fenêtres" }).click();
   const table = page.getByRole("region", { name: "Tableau de données" });
-  await expect(table.getByRole("status")).toHaveText(/^4 éléments/);
-  await evidence.capture("pieces-et-surfaces");
+  await expect(table.getByRole("status")).toHaveText(/éléments/);
+  await evidence.capture("fenetres");
 });

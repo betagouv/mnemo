@@ -1,11 +1,15 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-import type { Locator, Page } from "@playwright/test";
+import { encodeBcfArchive } from "@mnemo/bcf-adapter";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, test as e2eTest } from "../e2e/fixtures";
 import { gotoHydrated } from "../e2e/hydration";
+import {
+  demoHouseModels,
+  demoHouseSurvey,
+  demoHouseTopics,
+} from "./demo-house";
 
 export { expect };
 
@@ -24,9 +28,13 @@ type Evidence = {
 
 export type DemoProject = { title: string; href: string };
 
-const sampleHouse = fileURLToPath(
-  new URL("../fixtures/Ifc4_SampleHouse.ifc", import.meta.url),
-);
+/** What the demo project contains besides its six models. */
+export type DemoOptions = {
+  /** Four BCF topics with comments, on elements of the house. */
+  bcf: boolean;
+  /** The simulated survey; its COPC conversion adds about a minute. */
+  pointCloud: boolean;
+};
 
 function evidenceDirectory() {
   const directory = process.env.MNEMO_EVIDENCE_DIR;
@@ -73,6 +81,7 @@ async function setTheme(page: Page, theme: Theme) {
 
 export const test = e2eTest.extend<{
   evidence: Evidence;
+  demo: DemoOptions;
   demoProject: DemoProject;
 }>({
   evidence: async ({ page }, provide, testInfo) => {
@@ -92,6 +101,8 @@ export const test = e2eTest.extend<{
           .locator("html")
           .getAttribute("data-fr-theme");
         await hideDevelopmentOverlay(page);
+        // A hovered control would show its tooltip in the capture.
+        await page.mouse.move(0, 0);
         for (const theme of themes) {
           await setTheme(page, theme);
           const file = path.join(directory, `${prefix}--${name}-${theme}.png`);
@@ -114,12 +125,15 @@ export const test = e2eTest.extend<{
     }
   },
 
-  // A project built from the repository fixtures, never from local data:
-  // pull requests are public and the local database holds client models.
-  demoProject: async ({ page }, provide) => {
+  demo: [{ bcf: true, pointCloud: false }, { option: true }],
+
+  // The demo house, built from the repository fixtures through the app's
+  // own upload and BCF import paths. Never local data: pull requests are
+  // public and the local database holds client models.
+  demoProject: async ({ page, request, demo }, provide) => {
     // A fixed title keeps before and after captures identical; each run
     // uses a fresh account, so the title is unique within it.
-    const title = "Projet de démonstration";
+    const title = "Maison de démonstration";
     await gotoHydrated(page, "/projets");
     await page.getByRole("button", { name: "Nouveau dossier" }).click();
     await page.getByLabel("Titre du dossier").fill(title);
@@ -127,16 +141,61 @@ export const test = e2eTest.extend<{
     const href = await page
       .getByRole("link", { name: title, exact: true })
       .getAttribute("href");
-    if (!href) throw new Error("Project URL missing");
-    await gotoHydrated(page, href);
-    await page.locator('input[type="file"]').setInputFiles(sampleHouse);
-    await expect(
-      page.getByRole("heading", { name: "Ifc4_SampleHouse.ifc", exact: true }),
-    ).toBeVisible();
+    const projectId = href?.split("/").at(-1);
+    if (!href || !projectId) throw new Error("Project URL missing");
+
+    for (const model of demoHouseModels) await upload(page, href, model);
+    if (demo.pointCloud) await uploadSurvey(page, request, href, projectId);
+    if (demo.bcf) {
+      const archive = await encodeBcfArchive({
+        projectId,
+        projectName: title,
+        topics: demoHouseTopics,
+      });
+      const imported = await request.post(`/api/projects/${projectId}/bcf`, {
+        data: Buffer.from(archive),
+        headers: { "content-type": "application/zip" },
+      });
+      expect(imported.ok()).toBe(true);
+    }
     // The e2e teardown deletes the projects of the temporary account.
     await provide({ title, href });
   },
 });
+
+async function upload(
+  page: Page,
+  href: string,
+  file: { name: string; path: string },
+) {
+  await gotoHydrated(page, href);
+  await expect(page.locator('input[type="file"]')).toBeEnabled();
+  await page.locator('input[type="file"]').setInputFiles(file.path);
+  await expect(
+    page.getByRole("article").filter({ hasText: file.name }),
+  ).toBeVisible();
+}
+
+/** Uploads the simulated survey and waits for its COPC conversion. */
+async function uploadSurvey(
+  page: Page,
+  request: APIRequestContext,
+  href: string,
+  projectId: string,
+) {
+  await upload(page, href, demoHouseSurvey);
+  const assetId = await page
+    .getByRole("article")
+    .filter({ hasText: demoHouseSurvey.name })
+    .getAttribute("data-asset-id");
+  const source = `/api/projects/${projectId}/assets/${assetId}/point-cloud/source`;
+  await expect
+    .poll(async () => (await request.get(source)).status(), {
+      timeout: 240_000,
+      intervals: [2_000, 5_000],
+    })
+    .toBe(200);
+}
 
 export async function openViewer(page: Page, project: DemoProject) {
   await gotoHydrated(page, `${project.href}/viewer`);

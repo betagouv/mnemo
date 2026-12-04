@@ -26,10 +26,12 @@ models/
 *.ifc
 !apps/web/tests/fixtures/Ifc4_SampleHouse.ifc
 !apps/web/tests/fixtures/federation/*.ifc
+!apps/web/tests/fixtures/demo-maison/*.ifc
 *.ifczip
 *.las
 *.laz
 !apps/web/tests/fixtures/tiny.copc.laz
+!apps/web/tests/fixtures/demo-maison/maison.laz
 *.e57
 *.ply
 

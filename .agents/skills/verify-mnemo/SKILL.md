@@ -32,7 +32,7 @@ Rejouer le doctor dès qu'un résultat paraît incohérent, avant de soupçonner
 - Les tests créent un compte jetable (`tests/e2e/auth-setup.ts`) et le suppriment avec ses projets (`auth-teardown.ts`). Ne jamais utiliser le compte de l'utilisateur.
 - Pour parcourir à la main dans le navigateur intégré, l'utilisateur est en général déjà connecté : ouvrir la page avant de supposer qu'il faut se connecter. Ne jamais saisir de mot de passe.
 - Entrées : `/projets` (liste), `/projets/<id>` (fichiers), `/projets/<id>/viewer` (viewer), `/admin/utilisateurs` (comptes), `/compte`, `/projets/<id>/acces` (accès).
-- **Données** : uniquement les fixtures de `apps/web/tests/fixtures` (`Ifc4_SampleHouse.ifc`, `federation/`, `tiny.copc.laz`). La base locale contient des maquettes de clients : elles ne doivent apparaître dans aucune capture destinée à GitHub.
+- **Données** : uniquement les fixtures de `apps/web/tests/fixtures`, en priorité la maison de démonstration (`demo-maison/` : 6 IFC fédérés, relevé `maison.laz`) ; `Ifc4_SampleHouse.ifc` pour les pièces (`IfcSpace`). La base locale contient des maquettes de clients : elles ne doivent apparaître dans aucune capture destinée à GitHub.
 
 ## 4. Prouver, dans cet ordre
 
