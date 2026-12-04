@@ -66,3 +66,5 @@ same change as a new record.
 | [0022](0022-project-map-reference.md) | Persistent project frame for federated IFC models | Proposed |
 
 | [0023](0023-browser-cache-for-server-processed-ifc.md) | Encrypted browser cache for server-processed IFC models | Accepted |
+
+| [0024](0024-ifc-lite-server-from-fork.md) | IFC-Lite server built from the Mnemo fork | Proposed |

@@ -180,6 +180,7 @@ describe("IFC server geometry client", () => {
         (_, index) => new Uint8Array([index + 1]).buffer,
       ),
       dataModel: new ArrayBuffer(0),
+      site: null,
     });
     vi.stubGlobal("fetch", vi.fn());
     const groups: number[][] = [];
@@ -233,6 +234,7 @@ describe("IFC server geometry client", () => {
       metadata: {} as IfcServerRecording["metadata"],
       batches: [],
       dataModel: new ArrayBuffer(0),
+      site: null,
     });
     vi.mocked(decodeDataModel).mockRejectedValueOnce(new Error("corrupt"));
     vi.stubGlobal("fetch", vi.fn());
@@ -263,5 +265,95 @@ describe("IFC server geometry client", () => {
     }).stream(() => undefined);
 
     expect(loaded.result.total_meshes).toBe(2);
+  });
+
+  it("keeps the site placement of a site-local bake, from the server and the copy", async () => {
+    const site = [
+      0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 653157.42, 6870852, 0, 1,
+    ];
+    const { cache, recordings } = memoryCache();
+    const responses = [
+      new Response(
+        [
+          'data: {"type":"start","cache_key":"server-key"}',
+          `data: {"type":"complete","stats":{},"metadata":{},"mesh_coordinate_space":"site_local","site_transform":${JSON.stringify(site)}}`,
+          "",
+        ].join("\n\n"),
+        { headers: { "x-mnemo-max-express-id": "200000000" } },
+      ),
+      new Response(new Uint8Array([9])),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => responses.shift()!),
+    );
+    const target = { cache, entry: cacheEntry };
+
+    const streamed = await createIfcServerGeometryClient(
+      "/api/ifc",
+      target,
+    ).stream(() => undefined);
+    await vi.waitFor(() => expect(recordings.has("asset-1")).toBe(true));
+    const replayed = await createIfcServerGeometryClient(
+      "/api/ifc",
+      target,
+    ).stream(() => undefined);
+
+    const expected = { placement: site, verticesInSiteFrame: true };
+    expect(streamed.site).toEqual(expected);
+    expect(replayed.site).toEqual(expected);
+  });
+
+  it("reports the site placement of a bake that keeps the world rotation", async () => {
+    const site = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 33.5, 1];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            [
+              'data: {"type":"start","cache_key":"server-key"}',
+              `data: {"type":"complete","stats":{},"metadata":{},"mesh_coordinate_space":"model_rtc","site_transform":${JSON.stringify(site)}}`,
+              "",
+            ].join("\n\n"),
+            { headers: { "x-mnemo-max-express-id": "200000000" } },
+          ),
+      ),
+    );
+    const { site: reported } = await createIfcServerGeometryClient(
+      "/api/ifc",
+    ).stream(() => undefined);
+    expect(reported).toEqual({ placement: site, verticesInSiteFrame: false });
+  });
+
+  it("reports no site when an older server omits it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => geometryResponse()),
+    );
+    const { site } = await createIfcServerGeometryClient("/api/ifc").stream(
+      () => undefined,
+    );
+    expect(site).toBeNull();
+  });
+
+  it("refuses a site-local bake without its site placement", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            [
+              'data: {"type":"start","cache_key":"server-key"}',
+              'data: {"type":"complete","stats":{},"metadata":{},"mesh_coordinate_space":"site_local"}',
+              "",
+            ].join("\n\n"),
+            { headers: { "x-mnemo-max-express-id": "200000000" } },
+          ),
+      ),
+    );
+    await expect(
+      createIfcServerGeometryClient("/api/ifc").stream(() => undefined),
+    ).rejects.toThrow("placement du site");
   });
 });

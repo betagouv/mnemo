@@ -7,11 +7,20 @@ import {
 } from "./ifc-model-cipher";
 
 /** What the IFC server sent for one model, kept encoded to replay it offline. */
+export type ServerSite = {
+  /** IfcSite ObjectPlacement, column-major, Z up, metres. */
+  placement: number[];
+  /** The server baked vertices in the site frame, its rotation removed. */
+  verticesInSiteFrame: boolean;
+};
+
 export type IfcServerRecording = {
   maxExpressId: number;
   cacheKey: string;
   stats: ParquetStreamResult["stats"];
   metadata: ParquetStreamResult["metadata"];
+  /** The IfcSite placement the server reported, if any. */
+  site: ServerSite | null;
   /** Parquet geometry batches, in arrival order. */
   batches: ArrayBuffer[];
   dataModel: ArrayBuffer;
@@ -46,7 +55,7 @@ const databaseVersion = 1;
 const entryStore = "entries";
 const payloadStore = "payloads";
 /** Bump when the recording changes shape or older recordings must be discarded. */
-const ifcRecordingFormat = 2;
+const ifcRecordingFormat = 4;
 /** One model never takes the whole origin quota. */
 const entryMaxBytes = 1.5 * 1024 ** 3;
 /** Free space kept after a write, so that the origin never runs out. */

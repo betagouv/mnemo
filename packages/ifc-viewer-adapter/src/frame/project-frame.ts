@@ -2,7 +2,6 @@ import {
   applySpatialPlacement,
   type MeshData,
   type SpatialAffineTransform,
-  type SpatialFrameOffset,
 } from "@ifc-lite/geometry";
 import type {
   MapReference,
@@ -11,6 +10,7 @@ import type {
 import {
   classifyIfcGeoreferencing,
   readMapReference,
+  readAuthoredZeroHeight,
   type IfcGeoreference,
 } from "./georeferencing";
 import {
@@ -18,6 +18,7 @@ import {
   findMapPositionIssue,
   interpretReference,
   isAtMapPosition,
+  isAtMapScale,
   mapFrame,
   mapPosition,
   modelCenter,
@@ -26,6 +27,7 @@ import {
   type ModelAlignment,
   type Point,
 } from "./model-alignment";
+import { identityFrame, type BakedFrame } from "./baked-frame";
 import { findSceneNorth, type SceneNorth } from "./scene-north";
 
 export type ProjectFrameOptions = {
@@ -39,7 +41,8 @@ type PositionInput = {
   assetId: string;
   georeference: IfcGeoreference | null;
   lengthUnitScale: number | undefined;
-  rtc: SpatialFrameOffset;
+  bakedFrame: BakedFrame;
+  siteHeight: number | null;
   meshes: readonly MeshData[];
 };
 
@@ -77,16 +80,24 @@ export class ProjectFrame {
   }
 
   async position(input: PositionInput): Promise<ModelAlignment> {
-    const center = modelCenter(input.meshes, input.rtc);
+    const center = modelCenter(input.meshes, input.bakedFrame);
     const declared = readMapReference(
       input.georeference,
       input.lengthUnitScale,
     );
-    const { reference, assumed } = interpretReference(
+    const authoredZeroHeight = readAuthoredZeroHeight(
+      input.georeference,
+      input.lengthUnitScale ?? 1,
+      input.siteHeight,
+    );
+    const { reference, assumption } = interpretReference(
       declared,
       this.reference,
       center,
+      authoredZeroHeight,
     );
+    if (!reference && this.isUndeclaredMapPosition(input, center))
+      return this.keepMapCoordinates(center, authoredZeroHeight);
     if (!reference) return this.keepAuthored(center, missingReference(input));
     const issue = await findMapPositionIssue(reference, this.reference, center);
     if (issue === "unknown-crs")
@@ -102,11 +113,8 @@ export class ProjectFrame {
         ? { transform: null, issues: [] }
         : await alignModel(reference, this.reference, center);
     this.locateNorth(alignment.transform, center);
-    return assumed
-      ? {
-          ...alignment,
-          issues: [...alignment.issues, "assumed-map-coordinates"],
-        }
+    return assumption
+      ? { ...alignment, issues: [...alignment.issues, assumption] }
       : alignment;
   }
 
@@ -123,6 +131,38 @@ export class ProjectFrame {
       this.onNorth,
       () => undefined,
     );
+  }
+
+  /**
+   * Geometry at map coordinates with no projection declared, while the project
+   * has no frame or uses map coordinates as its frame. A failed conversion keeps
+   * its own diagnostic, and a frame of another model cannot receive raw map
+   * coordinates.
+   */
+  private isUndeclaredMapPosition(input: PositionInput, center: Point) {
+    const { kind } = classifyIfcGeoreferencing(input.georeference);
+    const frameAtMapCoordinates =
+      !this.reference || this.reference.assetId === null;
+    return (
+      kind !== "projected" && frameAtMapCoordinates && isAtMapScale(center)
+    );
+  }
+
+  /**
+   * Geometry at map coordinates without a declared CRS, before any frame: it
+   * keeps its plan position and takes the height of its authored zero, so that
+   * a frame later defined at map coordinates finds it in place.
+   */
+  private keepMapCoordinates(center: Point, authoredZeroHeight: number) {
+    this.localCenters.push(center);
+    const transform =
+      authoredZeroHeight === 0
+        ? null
+        : { ...identityFrame, ty: authoredZeroHeight };
+    return {
+      transform,
+      issues: ["map-coordinates-without-crs"],
+    } satisfies ModelAlignment;
   }
 
   private keepAuthored(

@@ -15,6 +15,7 @@ function recording(bytes: number, cacheKey = "server-key"): IfcServerRecording {
     metadata: { entity_count: 1 } as IfcServerRecording["metadata"],
     batches: [new Uint8Array(bytes).fill(7).buffer],
     dataModel: new Uint8Array([1, 2, 3]).buffer,
+    site: null,
   };
 }
 

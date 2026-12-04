@@ -2,6 +2,7 @@ import { applySpatialPlacement, type MeshData } from "@ifc-lite/geometry";
 import type { ProjectMapReference } from "@mnemo/contracts/map-reference";
 import { describe, expect, it, vi } from "vitest";
 
+import { offsetFrame } from "./baked-frame";
 import type { IfcGeoreference } from "./georeferencing";
 import { ProjectFrame } from "./project-frame";
 
@@ -33,7 +34,8 @@ function model(
     assetId: asset(id),
     georeference: georef,
     lengthUnitScale: 1,
-    rtc,
+    bakedFrame: offsetFrame(rtc),
+    siteHeight: null,
     meshes: [{ positions: new Float32Array([0, 0, 0]) } as unknown as MeshData],
   };
 }

@@ -112,3 +112,23 @@ export function readMapReference(
   });
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * Height above the datum of the authored zero, for a site without map
+ * conversion. IFC gives `RefElevation` as the height of the site origin, so the
+ * site placement's own height is subtracted: exporters that already place the
+ * site at its altitude and repeat it in `RefElevation` need no offset. A zero
+ * `RefElevation` cannot be told from an absent one, and an unknown site height
+ * from an unplaced site, so both leave the heights as authored.
+ */
+export function readAuthoredZeroHeight(
+  georeference: IfcGeoreference | null,
+  lengthUnitScale: number,
+  siteHeight: number | null,
+) {
+  if (georeference?.source !== "siteLocation" || siteHeight === null) return 0;
+  const refElevation =
+    (georeference.mapConversion?.orthogonalHeight ?? 0) * lengthUnitScale;
+  if (!Number.isFinite(refElevation) || refElevation === 0) return 0;
+  return refElevation - siteHeight;
+}

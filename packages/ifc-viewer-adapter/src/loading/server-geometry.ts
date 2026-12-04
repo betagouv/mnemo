@@ -10,6 +10,7 @@ import type {
   IfcModelCache,
   IfcModelCacheEntry,
   IfcServerRecording,
+  ServerSite,
 } from "./ifc-model-cache";
 import {
   createParquetGeometryDecoder,
@@ -27,6 +28,7 @@ export type IfcServerGeometryClient = {
     result: ParquetStreamResult;
     maxExpressId: number;
     dataModel: DataModel;
+    site: ServerSite | null;
   }>;
 };
 
@@ -175,6 +177,7 @@ async function fetchRecording(
     let cacheKey = "";
     let stats: ParquetStreamResult["stats"] | null = null;
     let metadata: ParquetStreamResult["metadata"] | null = null;
+    let site: ServerSite | null = null;
     const batches: ArrayBuffer[] = [];
     for await (const value of readChunks(body)) {
       const chunk = decoder.decode(value, { stream: true });
@@ -195,6 +198,8 @@ async function fetchRecording(
           index_base?: number;
           stats?: ParquetStreamResult["stats"];
           metadata?: ParquetStreamResult["metadata"];
+          mesh_coordinate_space?: string;
+          site_transform?: unknown;
           message?: string;
           processed?: number;
           total?: number;
@@ -221,6 +226,7 @@ async function fetchRecording(
         if (event.type === "complete") {
           stats = event.stats ?? null;
           metadata = event.metadata ?? null;
+          site = readSite(event);
         }
       }
     }
@@ -232,12 +238,34 @@ async function fetchRecording(
       cacheKey,
       stats,
       metadata,
+      site,
       batches,
       dataModel: await fetchDataModel(baseUrl, signal),
       totalMeshes,
     };
   });
 }
+
+/**
+ * The server bakes `site_local` vertices without the IfcSite rotation; its
+ * placement is the only way to restore it. Other bakes report it for its height.
+ */
+function readSite(event: {
+  mesh_coordinate_space?: string;
+  site_transform?: unknown;
+}): ServerSite | null {
+  const verticesInSiteFrame = event.mesh_coordinate_space === "site_local";
+  if (isPlacementMatrix(event.site_transform))
+    return { placement: event.site_transform, verticesInSiteFrame };
+  if (verticesInSiteFrame)
+    throw new Error("Le serveur IFC n'a pas fourni le placement du site.");
+  return null;
+}
+
+const isPlacementMatrix = (value: unknown): value is number[] =>
+  Array.isArray(value) &&
+  value.length === 16 &&
+  value.every((entry) => typeof entry === "number" && Number.isFinite(entry));
 
 /** Decode a recording as if the server were sending it again. */
 function replay(
@@ -309,6 +337,7 @@ export function createIfcServerGeometryClient(
         },
         maxExpressId: encoded.maxExpressId,
         dataModel,
+        site: encoded.site,
       };
     },
   };

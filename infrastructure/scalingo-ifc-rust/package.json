@@ -6,12 +6,6 @@
     "node": ">=22"
   },
   "scripts": {
-    "postinstall": "ifc-lite-server download"
-  },
-  "dependencies": {
-    "@ifc-lite/server-bin": "2.0.1"
-  },
-  "overrides": {
-    "tar": "^8.0.2"
+    "postinstall": "node scripts/install-server.mjs"
   }
 }

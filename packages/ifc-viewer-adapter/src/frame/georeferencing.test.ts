@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyIfcGeoreferencing,
   fromServerGeoreferencing,
+  readAuthoredZeroHeight,
   readMapReference,
   type IfcGeoreference,
 } from "./georeferencing";
@@ -168,5 +169,46 @@ describe("readMapReference", () => {
     expect(
       readMapReference({ ...declare({}), source: "siteLocation" }),
     ).toBeNull();
+  });
+});
+
+describe("height of the authored zero", () => {
+  const site = (orthogonalHeight: number): IfcGeoreference => ({
+    source: "siteLocation",
+    mapConversion: {
+      eastings: 2.35,
+      northings: 48.86,
+      orthogonalHeight,
+    } as NonNullable<IfcGeoreference["mapConversion"]>,
+  });
+
+  it("raises a site placed at zero by its RefElevation", () => {
+    expect(readAuthoredZeroHeight(site(32.687), 1, 0)).toBeCloseTo(32.687, 9);
+  });
+
+  it("does not count an altitude already in the site placement twice", () => {
+    expect(readAuthoredZeroHeight(site(32.687), 1, 32.687)).toBeCloseTo(0, 9);
+  });
+
+  it("leaves heights as authored without RefElevation or site height", () => {
+    expect(readAuthoredZeroHeight(site(0), 1, 32.687)).toBe(0);
+    expect(readAuthoredZeroHeight(site(32.687), 1, null)).toBe(0);
+  });
+
+  it("reads RefElevation in the project length unit", () => {
+    expect(readAuthoredZeroHeight(site(32687), 0.001, 0)).toBeCloseTo(
+      32.687,
+      9,
+    );
+  });
+
+  it("ignores RefElevation when a map conversion places the model", () => {
+    expect(
+      readAuthoredZeroHeight(
+        { ...site(32.687), source: "mapConversion" },
+        1,
+        0,
+      ),
+    ).toBe(0);
   });
 });
