@@ -1,6 +1,6 @@
 ---
 name: verify-mnemo
-description: Vérifier qu'un changement de Mnemo fonctionne dans la vraie application locale — environnement contrôlé par le doctor, connexion, projet de démonstration, tests navigateur choisis d'après le diff, captures. Utiliser avant de rendre la main sur une modification visible, quand l'utilisateur demande « vérifie dans l'appli », « lance les tests e2e concernés », « est-ce que mon environnement tourne », ou quand mnemo-pr-proof a besoin de l'application.
+description: Vérifier qu'un changement de Mnemo fonctionne dans la vraie application locale — environnement contrôlé par le doctor, connexion, projet de démonstration, tests navigateur choisis d'après le diff, captures. Utiliser avant de rendre la main sur une modification visible, quand l'utilisateur demande « vérifie dans l'appli », « lance les tests e2e concernés », « est-ce que mon environnement tourne », ou quand mnemo-dev, mnemo-pr ou mnemo-pr-proof ont besoin de l'application.
 ---
 
 # Vérifier Mnemo en local

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mnemo · Publier la PR"
+  short_description: "Commit, push et PR qui ferme l'issue, avec captures"
+  default_prompt: "Utilise $mnemo-pr pour publier la branche courante de Mnemo en PR."

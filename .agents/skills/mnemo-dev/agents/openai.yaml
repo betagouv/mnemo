@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mnemo · Développer"
+  short_description: "Issue → branche, captures, code et vérification, prêt à tester"
+  default_prompt: "Utilise $mnemo-dev pour développer cette issue de Mnemo jusqu'au test par l'utilisateur."

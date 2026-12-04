@@ -174,6 +174,7 @@ docker compose --env-file .env.local.example config
 ## Git workflow
 
 - `main` must remain runnable and green.
+- Coding agents develop with the `mnemo-dev` skill and publish with `mnemo-pr` (`.agents/skills`). A pull request that changes the interface carries screenshots from `apps/web/tests/evidence`, before and after when an existing screen changes.
 - Create one short-lived branch per coherent feature or infrastructure slice.
 - Use branch prefixes such as `feat/`, `fix/`, `chore/`, `test/`, `docs/`, and `spike/`.
 - Rebase or merge the latest local `main` before final validation when necessary.

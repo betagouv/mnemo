@@ -1,6 +1,6 @@
 ---
 name: mnemo-pr-proof
-description: Prouver qu'une PR de Mnemo fonctionne avec des artefacts visibles dans la PR — captures de la fonctionnalité sur un projet de démonstration, paires avant → après pour une modification, vidéo d'un parcours, test qui échoue sans le correctif, mesure avant → après — puis les joindre à la PR avec `gh --attach`. Utiliser quand une branche touche le front, quand mnemo-github-issue-to-pr arrive à « Laisser tester » ou « Publier », ou quand l'utilisateur dit « fais les screens », « avant/après », « prouve la PR », « ajoute les captures à la PR ».
+description: Brique interne de mnemo-dev et mnemo-pr pour prouver qu'une PR de Mnemo fonctionne — décider quelles preuves le diff exige (captures avant/après, vidéo, mesure, test qui échoue sans le correctif), écrire le scénario de captures sur le projet de démonstration, capturer sur main et sur la branche, assembler la planche et la joindre avec `gh --attach`. Utiliser directement seulement quand l'utilisateur dit « fais les screens », « avant/après », « refais les captures », « prouve la PR ».
 ---
 
 # Preuve de PR
@@ -68,11 +68,11 @@ Elle écrit dans `.evidence/<branche>/` : `index.html` (avant/après côte à c�
 
 ## 4. Montrer à l'utilisateur
 
-À l'étape « Laisser tester » de `mnemo-github-issue-to-pr`, envoyer `index.html` (et les vidéos) à l'utilisateur. Il valide les écrans en même temps que la fonctionnalité.
+À l'étape « Laisser tester » de `mnemo-dev`, envoyer `index.html` (et les vidéos) à l'utilisateur. Il valide les écrans en même temps que la fonctionnalité.
 
-## 5. Joindre à la PR, après accord
+## 5. Joindre à la PR
 
-Seulement quand l'utilisateur a autorisé la publication de la PR.
+C'est l'étape de `mnemo-pr`, dont l'appel vaut autorisation de publier.
 
 - `gh --version` doit être ≥ 2.99 (option `--attach`). Sinon s'arrêter et donner la commande d'installation depuis le dépôt apt officiel `cli.github.com`.
 - Insérer le contenu de `proof.md` dans le corps de la PR, à la section **Vérifications** (ou une section **Captures** juste après), puis :
