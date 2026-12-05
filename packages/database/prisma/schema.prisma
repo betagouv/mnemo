@@ -114,7 +114,8 @@ model bcf_topic_components {
 model bcf_topics {
   id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   project_id           String                 @db.Uuid
-  number               Int                    @default(autoincrement())
+  /// Per-project sequence, assigned under the project row lock.
+  number               Int
   assigned_to          String?                @db.VarChar(320)
   due_date             DateTime?              @db.Date
   labels               String[]               @default([])
@@ -137,6 +138,7 @@ model bcf_topics {
   bcf_viewpoints       bcf_viewpoints[]
 
   @@unique([project_id, bcf_guid], map: "bcf_topics_project_guid_unique")
+  @@unique([project_id, number], map: "bcf_topics_project_number_unique")
   @@index([project_id])
   @@index([status])
 }

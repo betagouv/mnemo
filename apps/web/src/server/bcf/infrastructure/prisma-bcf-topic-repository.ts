@@ -50,9 +50,11 @@ export class PrismaBcfTopicRepository implements BcfTopicRepository {
         input.components,
         input.assignedTo,
       );
+      const number = await nextTopicNumber(transaction, input.projectId);
       await transaction.bcf_topics.create({
         data: {
           id: input.id,
+          number,
           bcf_guid: input.id,
           project_id: input.projectId,
           title: input.title,
@@ -104,6 +106,7 @@ export class PrismaBcfTopicRepository implements BcfTopicRepository {
         select: { bcf_guid: true },
       });
       const skipped = new Set(existing.map((row) => row.bcf_guid));
+      let number = await nextTopicNumber(transaction, projectId);
       const insertedTopicIds: string[] = [];
 
       for (const topic of input) {
@@ -112,6 +115,7 @@ export class PrismaBcfTopicRepository implements BcfTopicRepository {
           data: [
             {
               id: topic.id,
+              number,
               exchange_metadata: topic.exchangeMetadata
                 ? json(topic.exchangeMetadata)
                 : undefined,
@@ -138,6 +142,7 @@ export class PrismaBcfTopicRepository implements BcfTopicRepository {
           skipped.add(topic.bcfGuid);
           continue;
         }
+        number += 1;
         insertedTopicIds.push(topic.id);
 
         if (topic.components.length) {
@@ -308,6 +313,11 @@ export class PrismaBcfTopicRepository implements BcfTopicRepository {
           orderBy: { created_at: "asc" },
           select: { data: true, target_distance: true },
         },
+        bcf_topic_components: {
+          take: 50,
+          orderBy: { created_at: "asc" },
+          select: { global_id: true },
+        },
       },
     });
     return rows.map((row) => ({
@@ -321,6 +331,9 @@ export class PrismaBcfTopicRepository implements BcfTopicRepository {
         ? bcfViewpointPayloadSchema.parse(row.bcf_viewpoints[0].data)
         : null,
       targetDistance: row.bcf_viewpoints[0]?.target_distance ?? 10,
+      componentGuids: row.bcf_topic_components.map(
+        (component) => component.global_id,
+      ),
     }));
   }
   async summaries(projectId: string) {
@@ -580,4 +593,20 @@ export class PrismaBcfTopicRepository implements BcfTopicRepository {
     if (!topic) throw new Error("BCF topic write returned no row");
     return topic;
   }
+}
+
+/**
+ * The next remark number of a project. Locking the project row serialises
+ * concurrent creations and imports, so two remarks never share a number.
+ */
+async function nextTopicNumber(
+  transaction: Prisma.TransactionClient,
+  projectId: string,
+) {
+  await transaction.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR UPDATE`;
+  const { _max } = await transaction.bcf_topics.aggregate({
+    where: { project_id: projectId },
+    _max: { number: true },
+  });
+  return (_max.number ?? 0) + 1;
 }

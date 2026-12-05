@@ -296,6 +296,8 @@ export const bcfMarkerTopicSchema = z.object({
   priority: z.string(),
   viewpoint: bcfViewpointPayloadSchema.nullable(),
   targetDistance: z.number().positive(),
+  /** IFC GlobalIds of the first linked objects, to place the marker on them. */
+  componentGuids: z.array(z.string()).max(50),
 });
 export type BcfMarkerTopic = z.infer<typeof bcfMarkerTopicSchema>;
 

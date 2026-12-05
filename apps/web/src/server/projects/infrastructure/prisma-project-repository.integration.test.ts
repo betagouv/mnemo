@@ -179,6 +179,7 @@ describe("PrismaProjectRepository", () => {
       data: {
         id: topicId,
         project_id: created.id,
+        number: 1,
         title: "Vue à nettoyer",
         created_by: actorId,
       },
