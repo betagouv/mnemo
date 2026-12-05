@@ -7,7 +7,13 @@ import Tabs from "@codegouvfr/react-dsfr/Tabs";
 import styles from "./topic-detail.module.css";
 import type { BcfTopic } from "@mnemo/contracts/bcf";
 import type { CapturedBcfViewpoint } from "@mnemo/ifc-viewer-adapter";
-import { bcfLabel, bcfDate, ViewpointDraft, BcfSnapshot } from "@/entities/bcf";
+import {
+  bcfLabel,
+  bcfStatusSeverity,
+  bcfDate,
+  ViewpointDraft,
+  BcfSnapshot,
+} from "@/entities/bcf";
 import { BcfDiscussion } from "./discussion";
 import { uploadViewpoint } from "../api/upload-viewpoint";
 import { saveBcfViewpoint } from "@/server/bcf/actions";
@@ -112,7 +118,7 @@ export function BcfTopicDetail({
         </Button>
         <div className={styles.eyebrow}>
           <span>#{active.number}</span>
-          <Badge small noIcon>
+          <Badge small noIcon severity={bcfStatusSeverity(active.status)}>
             {bcfLabel(active.status)}
           </Badge>
         </div>
@@ -160,6 +166,9 @@ export function BcfTopicDetail({
           <dl className={styles.metadata}>
             {metadata("Type", bcfLabel(active.type))}
             {metadata("Priorité", bcfLabel(active.priority))}
+            {active.labels.length
+              ? metadata("Étiquettes", active.labels.join(", "))
+              : null}
             {metadata(
               "Responsable",
               members.find((member) => member.email === active.assignedTo)

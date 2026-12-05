@@ -95,6 +95,8 @@ describe("PrismaBcfTopicRepository", () => {
         },
       ],
     });
+    // Numbers restart in every project, whatever other projects hold.
+    expect(created.number).toBe(1);
 
     await expect(
       repository.addComment({

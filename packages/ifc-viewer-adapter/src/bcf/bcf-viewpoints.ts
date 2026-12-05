@@ -247,6 +247,29 @@ export function applySceneBcfViewpoint(
   return [...unresolved];
 }
 
+/**
+ * The viewpoint that places a topic's marker. The topic's own objects come
+ * first, so a remark without a captured view still sits on what it concerns.
+ */
+function markerViewpoint(
+  topic: BcfMarkerTopic,
+  renderOrigin: Parameters<typeof viewpointFromWorld>[1],
+): BCFViewpoint | null {
+  const linked = topic.componentGuids.map((ifcGuid) => ({ ifcGuid }));
+  if (!topic.viewpoint)
+    return linked.length
+      ? { guid: topic.id, components: { selection: linked } }
+      : null;
+  const view = viewpointFromWorld(topic.viewpoint, renderOrigin);
+  return {
+    ...view,
+    components: {
+      ...view.components,
+      selection: [...linked, ...(view.components?.selection ?? [])],
+    },
+  };
+}
+
 export function computeSceneBcfMarkers(
   context: BcfSceneContext,
   topics: BcfMarkerTopic[],
@@ -259,11 +282,8 @@ export function computeSceneBcfMarkers(
     idsByGuid.set(entity.globalId, ids);
   }
   return topics.flatMap((topic) => {
-    if (!topic.viewpoint) return [];
-    const view = viewpointFromWorld(
-      topic.viewpoint,
-      context.modelLoader.renderOrigin,
-    );
+    const view = markerViewpoint(topic, context.modelLoader.renderOrigin);
+    if (!view) return [];
     const positioned = computeMarkerPositions(
       [
         {

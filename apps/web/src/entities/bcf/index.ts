@@ -15,6 +15,15 @@ export const bcfLabels: Record<string, string> = {
 export function bcfLabel(value: string) {
   return bcfLabels[value] ?? value;
 }
+const statusSeverities: Record<string, "info" | "warning" | "success"> = {
+  Open: "info",
+  "In Progress": "warning",
+  Resolved: "success",
+};
+/** DSFR badge severity of a BCF status; closed and custom statuses stay neutral. */
+export function bcfStatusSeverity(status: string) {
+  return statusSeverities[status];
+}
 export function summarizeTopic(topic: BcfTopic): BcfTopicSummary {
   const { comments, viewpoints, components: _components, ...summary } = topic;
   void _components;

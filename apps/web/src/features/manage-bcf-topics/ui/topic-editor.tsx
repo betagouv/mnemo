@@ -1,6 +1,10 @@
 "use client";
 
-import type { BcfObject } from "../model/bcf-object";
+import {
+  bcfObjectKey,
+  mergeBcfObjects,
+  type BcfObject,
+} from "../model/bcf-object";
 import { useEffect, useState } from "react";
 import Input from "@codegouvfr/react-dsfr/Input";
 import Select from "@codegouvfr/react-dsfr/Select";
@@ -17,6 +21,8 @@ import { bcfLabel } from "@/entities/bcf";
 import { ViewpointDraft } from "@/entities/bcf";
 import type { BcfViewpointDraft } from "@mnemo/contracts/bcf";
 import { createBcfTopic, updateBcfTopic } from "@/server/bcf/actions";
+import { TopicObjects } from "./topic-objects";
+import { TopicLabels } from "./topic-labels";
 import styles from "./editor.module.css";
 
 export type BcfEditorProps = {
@@ -25,6 +31,8 @@ export type BcfEditorProps = {
   initialObjects?: readonly BcfObject[];
   options: BcfProjectOptions;
   members: Array<{ id: string; name: string; email: string }>;
+  /** Labels already used in the project, offered while typing. */
+  labelSuggestions: readonly string[];
   canCapture: boolean;
   capture: (
     objects?: CreateBcfTopicInput["components"],
@@ -45,6 +53,7 @@ export function BcfTopicEditor({
   initialObjects = [],
   options,
   members,
+  labelSuggestions,
   canCapture,
   capture,
   selection,
@@ -66,6 +75,7 @@ export function BcfTopicEditor({
   const [status, setStatus] = useState(topic?.status ?? "Open");
   const [assignedTo, setAssignedTo] = useState(topic?.assignedTo ?? "");
   const [dueDate, setDueDate] = useState(topic?.dueDate ?? "");
+  const [labels, setLabels] = useState<string[]>(topic?.labels ?? []);
   const [objects, setObjects] = useState<BcfObject[]>(
     topic?.components.map((component) => ({
       assetId: component.assetId,
@@ -74,30 +84,21 @@ export function BcfTopicEditor({
       name: component.globalId,
     })) ?? [...initialObjects],
   );
-  const [scope, setScope] = useState(
-    (topic ? topic.components.length : initialObjects.length)
-      ? "objects"
-      : "general",
+  // A new remark is about model objects unless the user says otherwise.
+  const [scope, setScope] = useState<"general" | "objects">(
+    !topic || topic.components.length ? "objects" : "general",
   );
   const [view, setView] = useState<CapturedBcfViewpoint | null>(null);
   const [busy, setBusy] = useState(false);
   const [captureBusy, setCaptureBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState("");
   useEffect(() => {
     previewObjects?.(scope === "objects" ? objects : []);
     return () => previewObjects?.([]);
   }, [objects, scope, previewObjects]);
-  const add = (items: BcfObject[]) => {
-    const next = [
-      ...new Map(
-        [...objects, ...items].map((item) => [
-          `${item.assetId}:${item.globalId}`,
-          item,
-        ]),
-      ).values(),
-    ];
-    if (next.length > 10000) {
+  const add = (items: readonly BcfObject[]) => {
+    const next = mergeBcfObjects(objects, items);
+    if (!next) {
       setError(
         "Une remarque peut concerner au maximum 10 000 objets. Affinez le filtre.",
       );
@@ -105,6 +106,17 @@ export function BcfTopicEditor({
     }
     setObjects(next);
   };
+  // While the remark is about objects, a scene pick adds the picked object.
+  // An edit starts from the saved objects, not from the current selection.
+  const selectionKey = selection ? bcfObjectKey(selection) : null;
+  const [addedSelection, setAddedSelection] = useState(
+    topic ? selectionKey : null,
+  );
+  if (scope === "objects" && selection && selectionKey !== addedSelection) {
+    setAddedSelection(selectionKey);
+    const next = mergeBcfObjects(objects, [selection]);
+    if (next) setObjects(next);
+  }
   const choose = (
     label: string,
     value: string,
@@ -134,6 +146,7 @@ export function BcfTopicEditor({
     type !== (topic?.type ?? options.types[0]) ||
     assignedTo !== (topic?.assignedTo ?? "") ||
     dueDate !== (topic?.dueDate ?? "") ||
+    labels.join("\n") !== (topic?.labels ?? []).join("\n") ||
     Boolean(topic && status !== topic.status);
   useEffect(() => {
     if (!dirty) return;
@@ -158,7 +171,7 @@ export function BcfTopicEditor({
         void (async () => {
           if (scope === "objects" && !objects.length)
             throw new Error(
-              "Ajoutez au moins un objet ou choisissez « Le projet en général ».",
+              "Cliquez sur au moins un objet dans la vue 3D, ou choisissez « Tout le projet ».",
             );
           const fields = {
             projectId,
@@ -168,7 +181,7 @@ export function BcfTopicEditor({
             priority,
             assignedTo: assignedTo || null,
             dueDate: dueDate || null,
-            labels: topic?.labels ?? [],
+            labels,
             components:
               scope === "objects"
                 ? objects.map(({ name: _name, ...object }) => {
@@ -224,103 +237,36 @@ export function BcfTopicEditor({
           legend="Cette remarque concerne"
           options={[
             {
-              label: "Le projet en général",
-              nativeInputProps: {
-                checked: scope === "general",
-                onChange: () => setScope("general"),
-                disabled: busy,
-              },
-            },
-            {
-              label: "Des objets de la maquette",
+              label: "Des objets",
               nativeInputProps: {
                 checked: scope === "objects",
                 onChange: () => setScope("objects"),
                 disabled: busy,
               },
             },
+            {
+              label: "Tout le projet",
+              nativeInputProps: {
+                checked: scope === "general",
+                onChange: () => setScope("general"),
+                disabled: busy,
+              },
+            },
           ]}
         />
         {scope === "objects" ? (
-          <details className={styles.objects} open={!objects.length}>
-            <summary>Objets concernés ({objects.length})</summary>
-            <div className={styles.objectFields}>
-              <Button
-                type="button"
-                priority="secondary"
-                size="small"
-                disabled={!selection || busy}
-                onClick={() => selection && add([selection])}
-              >
-                Ajouter l’objet sélectionné
-              </Button>
-              <Input
-                label="Filtrer les objets à ajouter"
-                hintText="Nom ou classe IFC, par exemple IfcFireSuppressionTerminal."
-                nativeInputProps={{
-                  value: filter,
-                  onChange: (event) => setFilter(event.target.value),
-                  disabled: busy,
-                }}
-              />
-              <Button
-                type="button"
-                priority="secondary"
-                size="small"
-                disabled={!filter.trim() || busy}
-                onClick={() =>
-                  add(
-                    queryObjects().filter((object) =>
-                      object.name
-                        .toLocaleLowerCase()
-                        .includes(filter.trim().toLocaleLowerCase()),
-                    ),
-                  )
-                }
-              >
-                Ajouter les résultats du filtre
-              </Button>
-              <p className="!m-0">
-                {objects.length} objet{objects.length > 1 ? "s" : ""} retenu
-                {objects.length > 1 ? "s" : ""}
-              </p>
-              <ul className="max-h-40 overflow-auto !pl-0 list-none">
-                {objects.map((object) => (
-                  <li
-                    key={`${object.assetId}:${object.globalId}`}
-                    className="flex items-center justify-between gap-2"
-                  >
-                    <span className="truncate" title={object.name}>
-                      {object.name}
-                    </span>
-                    <Button
-                      type="button"
-                      size="small"
-                      priority="tertiary no outline"
-                      title={`Retirer ${object.name}`}
-                      iconId="fr-icon-close-line"
-                      disabled={busy}
-                      onClick={() =>
-                        setObjects((items) =>
-                          items.filter((item) => item !== object),
-                        )
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </details>
-        ) : null}
-        {!topic ? (
-          <ViewpointDraft
-            value={view}
-            onChange={setView}
-            onBusyChange={setCaptureBusy}
-            capture={() => capture(scope === "objects" ? objects : [])}
-            disabled={!canCapture || busy}
+          <TopicObjects
+            objects={objects}
+            disabled={busy}
+            queryObjects={queryObjects}
+            onAdd={add}
+            onRemove={(object) =>
+              setObjects((items) => items.filter((item) => item !== object))
+            }
+            onClear={() => setObjects([])}
           />
         ) : null}
+        <h3 className={`${styles.sectionTitle} ${styles.separated}`}>Suivi</h3>
         {topic ? choose("Statut", status, options.statuses, setStatus) : null}
         <div className="grid grid-cols-2 gap-3">
           {choose("Type", type, options.types, setType)}
@@ -356,6 +302,33 @@ export function BcfTopicEditor({
             }}
           />
         </div>
+        <TopicLabels
+          labels={labels}
+          suggestions={labelSuggestions}
+          disabled={busy}
+          onChange={setLabels}
+        />
+        {!topic ? (
+          <section
+            className={styles.viewpoint}
+            aria-labelledby="bcf-viewpoint-title"
+          >
+            <h3 id="bcf-viewpoint-title" className={styles.sectionTitle}>
+              Point de vue <span className={styles.optional}>facultatif</span>
+            </h3>
+            <p className={styles.hint}>
+              Enregistre l’image et la position de la caméra : chacun pourra
+              revenir à cette vue depuis la remarque.
+            </p>
+            <ViewpointDraft
+              value={view}
+              onChange={setView}
+              onBusyChange={setCaptureBusy}
+              capture={() => capture(scope === "objects" ? objects : [])}
+              disabled={!canCapture || busy}
+            />
+          </section>
+        ) : null}
         {error ? <Alert severity="error" small description={error} /> : null}
       </div>
       <div className={styles.actions}>

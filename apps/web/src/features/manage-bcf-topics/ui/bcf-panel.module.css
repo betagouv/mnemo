@@ -13,6 +13,9 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
+  /* Room for the DSFR focus ring without shifting the panel's alignment. */
+  margin: -0.25rem;
+  padding: 0.25rem;
 }
 .content[data-screen="detail"] {
   display: block;
@@ -61,4 +64,46 @@
 }
 .root .content :global(.list-none) > li::before {
   content: none;
+}
+.footer {
+  flex-shrink: 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-default-grey);
+}
+/* Compact density: the panel is a narrow tool column, not a page form. */
+.root .content :global(.fr-input),
+.root .content :global(.fr-select) {
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+.root .content :global(.fr-select) {
+  padding-right: 2rem;
+  background-position: calc(100% - 0.5rem) 50%;
+}
+.root .content :global(.fr-label + .fr-input),
+.root .content :global(.fr-label + .fr-select),
+.root .content :global(.fr-label + .fr-input-wrap),
+.root .content :global(.fr-label + .fr-select-wrap) {
+  margin-top: 0.25rem;
+}
+.root .content :global(.fr-fieldset) {
+  margin: 0;
+}
+.root .content :global(.fr-fieldset__element) {
+  margin-bottom: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.root .content :global(.fr-fieldset__legend) {
+  font-size: 0.875rem;
+}
+.root .content :global(.fr-fieldset__element--inline) {
+  margin-right: 1.25rem;
+}
+.root .content :global(.fr-input-wrap--addon .fr-btn) {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
 }

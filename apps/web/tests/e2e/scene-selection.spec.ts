@@ -144,13 +144,13 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
     });
     await expect(
       bcf.getByRole("radio", {
-        name: "Des objets de la maquette",
+        name: "Des objets",
         exact: true,
       }),
     ).toBeChecked();
     await expect(
-      bcf.getByText("Objets concernés (3)", { exact: true }),
-    ).toBeVisible();
+      bcf.getByRole("list", { name: "Objets liés" }).getByRole("listitem"),
+    ).toHaveCount(3);
     await bcf
       .getByLabel("Titre", { exact: true })
       .fill("Brouillon à conserver");
@@ -163,16 +163,24 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
     await createFromSelection.click();
     await expect(bcf.getByLabel("Titre", { exact: true })).toHaveValue("");
     await expect(
-      bcf.getByText("Objets concernés (3)", { exact: true }),
-    ).toBeVisible();
+      bcf.getByRole("list", { name: "Objets liés" }).getByRole("listitem"),
+    ).toHaveCount(3);
     page.once("dialog", (dialog) => void dialog.accept());
     await bcf.getByRole("button", { name: "Annuler", exact: true }).click();
     await bcf
       .getByRole("button", { name: "Nouvelle remarque", exact: true })
       .click();
+    // A new remark is about objects and takes the current selection.
     await expect(
-      bcf.getByRole("radio", { name: "Le projet en général", exact: true }),
+      bcf.getByRole("radio", {
+        name: "Des objets",
+        exact: true,
+      }),
     ).toBeChecked();
+    await expect(
+      bcf.getByRole("list", { name: "Objets liés" }).getByRole("listitem"),
+    ).toHaveCount(1);
+    page.once("dialog", (dialog) => void dialog.accept());
     await bcf.getByRole("button", { name: "Annuler", exact: true }).click();
     await page
       .getByRole("button", { name: "Maquettes et relevés", exact: true })

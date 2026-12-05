@@ -69,11 +69,15 @@ test("creates a multi-object remark with a preview, comments, restores and expor
     await panel
       .getByLabel("Description", { exact: true })
       .fill("Contrôle avant livraison");
-    await panel.getByText("Des objets de la maquette", { exact: true }).click();
-    await panel.getByLabel("Filtrer les objets à ajouter").fill("IfcWall");
+    await expect(panel.getByLabel("Des objets")).toBeChecked();
+    await panel.getByText("Ajouter par nom ou classe IFC").click();
+    await panel.getByLabel("Nom ou classe IFC").fill("IfcWall");
     await panel
-      .getByRole("button", { name: "Ajouter les résultats du filtre" })
+      .getByRole("button", { name: "Ajouter les objets correspondants" })
       .click();
+    await expect(
+      panel.getByRole("list", { name: "Objets liés" }).getByRole("listitem"),
+    ).not.toHaveCount(0);
     await panel
       .getByRole("button", { name: "Capturer la vue actuelle" })
       .click();
@@ -82,12 +86,22 @@ test("creates a multi-object remark with a preview, comments, restores and expor
     ).toBeVisible();
     await panel.getByLabel("Échéance").fill("2026-12-15");
     await panel
+      .getByLabel("Étiquettes", { exact: true })
+      .fill("Lot gros œuvre");
+    await panel.getByLabel("Étiquettes", { exact: true }).press("Enter");
+    await expect(
+      panel.getByRole("button", { name: "Retirer l’étiquette Lot gros œuvre" }),
+    ).toBeVisible();
+    await panel
       .getByRole("button", { name: "Créer la remarque", exact: true })
       .click();
     await expect(
       panel.getByRole("heading", { name: "Vérifier les murs", exact: true }),
     ).toBeVisible();
     await expect(panel.getByText("Actif", { exact: true })).toBeVisible();
+    await expect(
+      panel.getByText("Lot gros œuvre", { exact: true }),
+    ).toBeVisible();
     await expect(
       panel.getByRole("button", { name: "Paramètres des remarques" }),
     ).toHaveCount(0);
@@ -124,9 +138,7 @@ test("creates a multi-object remark with a preview, comments, restores and expor
       .click();
     await expect(panel.getByRole("alert")).toHaveCount(0);
     await panel.getByRole("button", { name: "Toutes les remarques" }).click();
-    await panel
-      .getByText("Afficher les repères dans la scène", { exact: true })
-      .click();
+    await panel.getByText("Afficher sur la maquette", { exact: true }).click();
     await expect(
       page.getByRole("button", { name: /Remarque \d+ : Vérifier les murs/ }),
     ).toBeVisible();

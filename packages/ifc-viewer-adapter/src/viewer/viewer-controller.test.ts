@@ -2171,6 +2171,42 @@ describe("IfcViewerController", () => {
     expect(calls.fitToView).toBe(1);
     controller.dispose();
   });
+
+  it("places the marker of a remark without a view above its linked object", async () => {
+    const harness = createHarness();
+    const { controller } = harness;
+    await controller.loadIfc({
+      assetId: "model",
+      fileName: "model.ifc",
+      downloadUrl: "http://storage.local/model.ifc",
+    });
+    harness.setEntityBounds(42, {
+      min: { x: 0, y: 0, z: 0 },
+      max: { x: 2, y: 4, z: 2 },
+    });
+
+    const markers = controller.bcfMarkers([
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        title: "Fissure",
+        number: 1,
+        type: "Issue",
+        status: "Open",
+        priority: "Normal",
+        viewpoint: null,
+        targetDistance: 10,
+        componentGuids: ["3vB1mExampleGlobalId"],
+      },
+    ]);
+
+    expect(markers).toHaveLength(1);
+    expect(markers[0]).toMatchObject({
+      index: 1,
+      positionSource: "component",
+      connectorAnchor: { x: 1, y: 4, z: 1 },
+    });
+    controller.dispose();
+  });
 });
 
 it("routes measuring clicks without selecting BIM entities and releases its handler", async () => {
