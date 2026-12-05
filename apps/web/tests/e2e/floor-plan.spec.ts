@@ -208,7 +208,7 @@ test("navigates and snaps measurements on a real storey plan", async ({
     })
     .toBe(true);
   await page
-    .getByRole("button", { name: "Afficher dans l’arborescence", exact: true })
+    .getByRole("button", { name: "Maquettes et relevés", exact: true })
     .click();
   await expect(selectedTree).toBeInViewport();
   await page.getByRole("button", { name: "Vues en plan", exact: true }).click();

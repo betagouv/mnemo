@@ -32,12 +32,12 @@ export function IfcElementProperties({
 
   return (
     <div className={styles.content}>
-      <section className={styles.identity}>
-        <span>{element.ifcClass}</span>
-        <h3>{element.name || `${element.ifcClass} #${element.expressId}`}</h3>
-        {modelName ? <p title={modelName}>{modelName}</p> : null}
-        {element.description ? <p>{element.description}</p> : null}
-      </section>
+      {modelName || element.description ? (
+        <section className={styles.identity}>
+          {modelName ? <p title={modelName}>{modelName}</p> : null}
+          {element.description ? <p>{element.description}</p> : null}
+        </section>
+      ) : null}
 
       <Accordion
         className={styles.group}

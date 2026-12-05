@@ -628,17 +628,31 @@ export class IfcViewerController {
     this.renderer.requestRender();
   }
 
+  /** Frame every selected element, across models. */
   frameSelection() {
-    const expressId = this.snapshot.selection?.expressId;
-    const modelId = this.snapshot.activeModelId;
-    if (this.disposed || expressId === undefined || !modelId) return;
-
-    const bounds = this.renderer
-      .getScene()
-      .getEntityBoundingBox(this.federation.toGlobalId(modelId, expressId));
-    if (!bounds) return;
-
-    void this.renderer.getCamera().frameBounds(bounds.min, bounds.max);
+    if (this.disposed) return;
+    const scene = this.renderer.getScene();
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const { assetId, expressId } of this.snapshot.selectedElements) {
+      const bounds = scene.getEntityBoundingBox(
+        this.federation.toGlobalId(assetId, expressId),
+      );
+      if (!bounds) continue;
+      (["x", "y", "z"] as const).forEach((axis, index) => {
+        min[index] = Math.min(min[index]!, bounds.min[axis]);
+        max[index] = Math.max(max[index]!, bounds.max[axis]);
+      });
+    }
+    if (!Number.isFinite(min[0])) return;
+    const [minX, minY, minZ] = min as [number, number, number];
+    const [maxX, maxY, maxZ] = max as [number, number, number];
+    void this.renderer
+      .getCamera()
+      .frameBounds(
+        { x: minX, y: minY, z: minZ },
+        { x: maxX, y: maxY, z: maxZ },
+      );
     this.renderer.requestRender();
   }
 
@@ -1095,18 +1109,18 @@ export class IfcViewerController {
         ...this.layerVisibility.hiddenIds,
       ]),
       isolatedIds: this.isolatedIds,
-      ghostExceptIds: this.layerVisibility.ghostExceptIds
-        ? this.ghostExceptIds
-          ? new Set(
-              [...this.ghostExceptIds].filter((id) =>
-                this.layerVisibility.ghostExceptIds?.has(id),
-              ),
-            )
-          : this.layerVisibility.ghostExceptIds
-        : this.ghostExceptIds,
+      ghostExceptIds: this.opaqueIds(),
       ghostAlpha: this.snapshot.visual.contextOpacity,
       ...this.sections.renderOptions,
     });
+  }
+
+  /** Elements drawn opaque while the rest is ghosted; null when nothing is ghosted. */
+  private opaqueIds() {
+    const fromLayers = this.layerVisibility.ghostExceptIds;
+    if (!fromLayers) return this.ghostExceptIds;
+    if (!this.ghostExceptIds) return fromLayers;
+    return new Set([...this.ghostExceptIds].filter((id) => fromLayers.has(id)));
   }
 
   private notifyProjectionMode(mode: ViewerProjectionMode) {
@@ -1164,7 +1178,8 @@ export class IfcViewerController {
           ...this.hiddenIds,
           ...this.layerVisibility.hiddenIds,
         ]),
-        isolatedIds: this.isolatedIds,
+        // Ghosted context stays visible but cannot be picked.
+        isolatedIds: this.isolatedIds ?? this.opaqueIds(),
       })
       .then((hit) => {
         if (!this.modelLoader.isCurrentLoad(generation)) return;
