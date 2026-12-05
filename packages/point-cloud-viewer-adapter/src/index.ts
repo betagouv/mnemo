@@ -12,6 +12,7 @@ export { type PointCloudLodView } from "./lod-types";
 export {
   createPointCloudCopcStream,
   type PointCloudCopcAccess,
+  type PointCloudGeoreference,
   type PointCloudCopcStreamHandle,
   type PointCloudCopcStreamOptions,
 } from "./copc-stream";

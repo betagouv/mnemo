@@ -93,6 +93,8 @@ export type PointCloudSnapshot = {
   source: "preview" | "copc";
   residentNodeCount: number;
   message: string | null;
+  /** Why the cloud is not placed, or placed approximately, in the project frame. */
+  positioningIssues?: IfcPositioningIssue[];
 };
 
 export type PointCloudOptionsSnapshot = {

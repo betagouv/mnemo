@@ -26,11 +26,28 @@ export type PointCloudCopcAccess = {
   expiresAt: string;
 };
 
+/** What a point-cloud file says about its position. */
+export type PointCloudGeoreference = {
+  /** Horizontal CRS declared by the file, such as "EPSG:2154". */
+  crs: string | null;
+  verticalDatum: string | null;
+  /** Native coordinates subtracted from every decoded point, Z up. */
+  origin: readonly [number, number, number];
+  /** Centre of the cloud in native coordinates, Z up. */
+  center: readonly [number, number, number];
+};
+
+export type PointCloudCopcMetadata = {
+  totalPointCount: number;
+  georeference: PointCloudGeoreference;
+};
+
 export type PointCloudCopcStreamOptions = {
   access: PointCloudCopcAccess;
   refreshAccess: () => Promise<PointCloudCopcAccess>;
   signal?: AbortSignal;
-  onOpen?: (metadata: { totalPointCount: number }) => void;
+  /** Points are read once the returned promise settles. */
+  onOpen?: (metadata: PointCloudCopcMetadata) => void | Promise<void>;
   onSwap: (swap: PointCloudLodSwap) => void;
   onError?: (error: Error) => void;
   runtime?: {
@@ -52,6 +69,23 @@ function asError(error: unknown) {
 
 function isAbort(error: unknown) {
   return error instanceof DOMException && error.name === "AbortError";
+}
+
+function readGeoreference(
+  { header, spatialMetadata }: CopcWorkerReader["file"],
+  origin: PointCloudGeoreference["origin"],
+): PointCloudGeoreference {
+  const { min, max } = header.bbox;
+  return {
+    crs: spatialMetadata?.horizontalId ?? null,
+    verticalDatum: spatialMetadata?.verticalId ?? null,
+    origin,
+    center: [
+      (min[0] + max[0]) / 2,
+      (min[1] + max[1]) / 2,
+      (min[2] + max[2]) / 2,
+    ],
+  };
 }
 
 /** Stream one signed COPC object: a tiny root first, then camera-selected nodes. */
@@ -168,9 +202,11 @@ export function createPointCloudCopcStream(
         opened.file.info,
         originOffset,
       );
-      options.onOpen?.({
+      await options.onOpen?.({
         totalPointCount: opened.file.header.pointCount,
+        georeference: readGeoreference(opened.file, originOffset),
       });
+      if (lifetime.signal.aborted) return;
       const root = tree.root;
       if (
         root &&

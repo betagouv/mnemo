@@ -7,3 +7,4 @@ export {
   describeModelWarnings,
   summarizeModelWarnings,
 } from "./model/model-warnings";
+export { describePointCloudWarnings } from "./model/point-cloud-warnings";

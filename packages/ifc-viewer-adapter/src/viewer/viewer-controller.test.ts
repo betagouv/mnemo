@@ -557,7 +557,15 @@ function createHarness({
     },
     createPointCloudCopcStream: (options) => {
       let updateCount = 0;
-      options.onOpen?.({ totalPointCount: 10_000_000 });
+      void options.onOpen?.({
+        totalPointCount: 10_000_000,
+        georeference: {
+          crs: null,
+          verticalDatum: null,
+          origin: [0, 0, 0],
+          center: [0, 0, 0],
+        },
+      });
       return {
         ready: Promise.resolve(),
         update: () => {
