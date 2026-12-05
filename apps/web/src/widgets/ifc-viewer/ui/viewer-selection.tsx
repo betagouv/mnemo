@@ -118,10 +118,9 @@ export function ViewerSelection({
             size="small"
             priority="secondary"
             iconId="fr-icon-focus-3-line"
+            title="Cadrer"
             onClick={() => viewer?.frameSelection()}
-          >
-            Cadrer
-          </Button>
+          />
           <Button
             size="small"
             priority={
