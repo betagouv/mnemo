@@ -13,14 +13,12 @@ export function ViewerSelection({
   modelName,
   canCreateBcf,
   onCreateBcf,
-  onReveal,
 }: {
   snapshot: IfcViewerSnapshot;
   getViewer: () => IfcViewerController | null;
   modelName: string | null;
   canCreateBcf: boolean;
   onCreateBcf: (trigger: HTMLButtonElement) => void;
-  onReveal: (trigger: HTMLButtonElement) => void;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const selection = snapshot.selection;
@@ -56,6 +54,17 @@ export function ViewerSelection({
     snapshot.activeModelId,
     selection.expressId,
   );
+  const selectionCount = snapshot.selectedElements.length;
+  const elementName = selection.name || `Élément #${selection.expressId}`;
+  const selectionHidden =
+    snapshot.selectedElements.length > 0 &&
+    snapshot.selectedElements.every(
+      (element) =>
+        viewer?.getLayerVisibility(element.assetId, {
+          kind: "element",
+          expressId: element.expressId,
+        }) === "hide",
+    );
   const storey = snapshot.catalog?.storeys.find(
     (storey) => storey.expressId === element?.storeyId,
   );
@@ -69,17 +78,18 @@ export function ViewerSelection({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="mb-1 text-xs text-[var(--text-mention-grey)]">
+              {selectionCount > 1 ? "Dernier sélectionné : " : ""}
               {selection.ifcClass}
               {storey ? ` · ${storey.name}` : ""}
-              {snapshot.selectedElements.length > 1
-                ? ` · ${snapshot.selectedElements.length} sélectionnés`
-                : ""}
+              {selectionCount > 1 ? ` · ${elementName}` : ""}
             </p>
             <h2
               className={`${styles.title} mb-2 text-base`}
-              title={selection.name}
+              title={selectionCount > 1 ? undefined : selection.name}
             >
-              {selection.name || `Élément #${selection.expressId}`}
+              {selectionCount > 1
+                ? `${selectionCount} éléments sélectionnés`
+                : elementName}
             </h2>
           </div>
           <Button
@@ -95,14 +105,22 @@ export function ViewerSelection({
           role="group"
           aria-label="Actions de la sélection"
         >
+          {canCreateBcf && selection.globalId ? (
+            <Button
+              size="small"
+              priority="secondary"
+              iconId="fr-icon-chat-3-line"
+              title="Créer une remarque"
+              onClick={(event) => onCreateBcf(event.currentTarget)}
+            />
+          ) : null}
           <Button
             size="small"
             priority="secondary"
             iconId="fr-icon-focus-3-line"
+            title="Cadrer"
             onClick={() => viewer?.frameSelection()}
-          >
-            Cadrer
-          </Button>
+          />
           <Button
             size="small"
             priority={
@@ -125,44 +143,35 @@ export function ViewerSelection({
           </Button>
           <Button
             size="small"
-            priority="secondary"
+            priority={selectionHidden ? "primary" : "secondary"}
+            nativeButtonProps={{ "aria-pressed": selectionHidden }}
             onClick={() => {
               for (const element of snapshot.selectedElements)
                 viewer?.setLayerVisibility(
                   element.assetId,
                   { kind: "element", expressId: element.expressId },
-                  "hide",
+                  selectionHidden ? "show" : "hide",
                 );
             }}
           >
             Masquer
           </Button>
-          <Button
-            size="small"
-            priority="tertiary no outline"
-            onClick={(event) => onReveal(event.currentTarget)}
-          >
-            Afficher dans l’arborescence
-          </Button>
-          {canCreateBcf && selection.globalId ? (
-            <Button
-              size="small"
-              priority="tertiary no outline"
-              iconId="fr-icon-chat-3-line"
-              onClick={(event) => onCreateBcf(event.currentTarget)}
-            >
-              Créer une remarque
-            </Button>
-          ) : null}
-          <Button
-            size="small"
-            priority="tertiary no outline"
-            nativeButtonProps={{ "aria-expanded": detailsOpen }}
-            onClick={() => setDetailsOpen(!detailsOpen)}
-          >
-            {detailsOpen ? "Réduire les propriétés" : "Voir les propriétés"}
-          </Button>
         </div>
+        <Button
+          className={styles.propertiesToggle}
+          size="small"
+          priority="tertiary no outline"
+          iconId={
+            detailsOpen
+              ? "fr-icon-arrow-up-s-line"
+              : "fr-icon-arrow-down-s-line"
+          }
+          iconPosition="right"
+          nativeButtonProps={{ "aria-expanded": detailsOpen }}
+          onClick={() => setDetailsOpen(!detailsOpen)}
+        >
+          Propriétés
+        </Button>
       </div>
       {detailsOpen ? (
         <section

@@ -221,7 +221,6 @@ export function ProjectViewer({
       ),
   );
 
-  const [revealSelectionRequest, setRevealSelectionRequest] = useState(0);
   const showExplorer = activePanel === "layers" || explorerPinned;
   const hasToolPanel = activePanel !== null && activePanel !== "layers";
 
@@ -254,7 +253,6 @@ export function ProjectViewer({
       >
         <div className="h-full min-h-0">
           <ProjectLayers
-            revealSelectionRequest={revealSelectionRequest}
             getViewer={getViewer}
             hiddenPointCloudIds={hiddenPointCloudIds}
             ifcSources={ifcSources}
@@ -448,7 +446,6 @@ export function ProjectViewer({
         {/* The table shows its own selection; the card would cover it. */}
         {dataTableShown ? null : (
           <ViewerSelection
-            key={`${activeModelId}:${snapshot.selection?.expressId}`}
             snapshot={snapshot}
             getViewer={getViewer}
             modelName={activeIfcSource?.fileName ?? null}
@@ -456,10 +453,6 @@ export function ProjectViewer({
             onCreateBcf={(trigger) => {
               createBcfFromSelection();
               openPanel("bcf", "annotations", trigger);
-            }}
-            onReveal={(trigger) => {
-              openPanel("layers", "layers", trigger);
-              setRevealSelectionRequest((request) => request + 1);
             }}
           />
         )}

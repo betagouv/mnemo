@@ -83,22 +83,11 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
     await expect
       .poll(() => selectedClass.getAttribute("aria-expanded"))
       .toBe("false");
-    await tree.getByRole("tab", { name: /^Relevés/ }).click();
+    // A new scene pick unfolds the collapsed class again, without any button.
     await canvas.click({ position: pickedPoint });
-    await expect(tree.getByRole("tab", { name: /^Relevés/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await page
-      .getByRole("button", {
-        name: "Afficher dans l’arborescence",
-        exact: true,
-      })
-      .click();
-    await expect(tree.getByRole("tab", { name: /^Maquettes/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    await expect
+      .poll(() => selectedClass.getAttribute("aria-expanded"))
+      .toBe("true");
     await expect(selected).toBeInViewport();
     selectedTitle = await selected.getAttribute("title");
 
@@ -212,7 +201,7 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
       ),
     ).toBe(true);
     await selectionCard
-      .getByRole("button", { name: "Voir les propriétés", exact: true })
+      .getByRole("button", { name: "Propriétés", exact: true })
       .click();
     const properties = selectionCard.getByRole("region", {
       name: "Propriétés de l’élément",
@@ -224,6 +213,12 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
     await expect(
       properties.getByText("Express ID", { exact: true }),
     ).toBeVisible();
+    // The card scrolls vertically only.
+    expect(
+      await selectionCard.evaluate(
+        (card) => card.scrollWidth - card.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
     const inspector = await selectionCard.boundingBox();
     const propertyBounds = await properties.boundingBox();
     if (!inspector || !propertyBounds)
@@ -249,7 +244,7 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
       path: test.info().outputPath("properties-dark.png"),
     });
     await selectionCard
-      .getByRole("button", { name: "Réduire les propriétés", exact: true })
+      .getByRole("button", { name: "Propriétés", exact: true })
       .click();
     await page
       .getByRole("button", { name: "Filtres IFC", exact: true })
@@ -367,9 +362,15 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
       .getByRole("group", { name: "Type de coupe" })
       .getByText("Boîte", { exact: true })
       .click();
-    await selectionCard
-      .getByRole("button", { name: "Masquer", exact: true })
-      .click();
+    const hide = selectionCard.getByRole("button", {
+      name: "Masquer",
+      exact: true,
+    });
+    await hide.click();
+    await expect(hide).toHaveAttribute("aria-pressed", "true");
+    await hide.click();
+    await expect(hide).toHaveAttribute("aria-pressed", "false");
+    await hide.click();
     const modifiers = page.getByLabel("Modificateurs actifs", { exact: true });
     await expect(
       modifiers.getByRole("button", { name: /^Retirer / }),

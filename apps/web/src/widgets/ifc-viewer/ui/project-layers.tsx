@@ -20,7 +20,6 @@ type PointCloudFailure = { assetId: string; fileName: string; error: string };
 
 export function ProjectLayers({
   snapshot,
-  revealSelectionRequest = 0,
   ifcSources,
   hiddenPointCloudIds,
   pointCloudConfigurations,
@@ -35,7 +34,6 @@ export function ProjectLayers({
   onPointBudgetChange,
 }: {
   snapshot: IfcViewerSnapshot;
-  revealSelectionRequest?: number;
   ifcSources: IfcLayer[];
   hiddenPointCloudIds: ReadonlySet<string>;
   pointCloudConfigurations: PointCloudConfiguration[];
@@ -53,21 +51,20 @@ export function ProjectLayers({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState("bim");
-  const [lastReveal, setLastReveal] = useState(revealSelectionRequest);
-  if (lastReveal !== revealSelectionRequest) {
-    setLastReveal(revealSelectionRequest);
-    setTab("bim");
-  }
+  const selectionKey = snapshot.selection
+    ? `${snapshot.activeModelId}:${snapshot.selection.expressId}`
+    : null;
 
+  // A scene pick unfolds the tree (useSelectionExpansion); bring it into view.
   useEffect(() => {
-    if (!revealSelectionRequest) return;
+    if (!selectionKey) return;
     const frame = requestAnimationFrame(() =>
       rootRef.current
         ?.querySelector('[aria-current="true"]')
         ?.scrollIntoView({ block: "nearest" }),
     );
     return () => cancelAnimationFrame(frame);
-  }, [revealSelectionRequest]);
+  }, [selectionKey]);
 
   return (
     <div className={styles.panel} ref={rootRef}>

@@ -79,6 +79,7 @@ function createHarness({
     min: { x: 0, y: 2, z: 4 },
     max: { x: 2, y: 4, z: 6 },
   };
+  const entityBounds = new Map<number, typeof pickedBounds>();
   let frameCallback: ((time: number) => void) | null = null;
   const camera = {
     zoomExtent: async (
@@ -191,7 +192,8 @@ function createHarness({
     finalizeStreamingAsync: async () => {
       calls.streamingFinalized += 1;
     },
-    getEntityBoundingBox: () => pickedBounds,
+    getEntityBoundingBox: (globalId: number) =>
+      entityBounds.get(globalId) ?? pickedBounds,
     getBounds: () => ({
       min: { x: 0, y: 2, z: 4 },
       max: { x: 2, y: 4, z: 6 },
@@ -672,6 +674,9 @@ function createHarness({
     },
     setPickedBounds(bounds: typeof pickedBounds) {
       pickedBounds = bounds;
+    },
+    setEntityBounds(globalId: number, bounds: typeof pickedBounds) {
+      entityBounds.set(globalId, bounds);
     },
     setExternalProjectionMode(mode: "perspective" | "orthographic") {
       projection = mode;
@@ -2058,6 +2063,60 @@ describe("IfcViewerController", () => {
     ).toEqual(["model-b:42"]);
     vi.unstubAllGlobals();
     expect(controller.applyBcfViewpoint(data, 10)).toEqual([]);
+    controller.dispose();
+  });
+
+  it("ignores ghosted context when picking in the scene", async () => {
+    const { calls, controller, dispatch } = createHarness();
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "model.ifc",
+      downloadUrl: "http://storage.local/model.ifc",
+    });
+    controller.applyVisualPlan({
+      focusIds: new Set([42]),
+      showContext: true,
+    });
+
+    for (const type of ["pointerdown", "pointerup"])
+      dispatch(type, {
+        type,
+        button: 0,
+        clientX: 100,
+        clientY: 120,
+        pointerId: 7,
+      });
+    await Promise.resolve();
+
+    expect(calls.pickOptions?.isolatedIds).toEqual(new Set([42]));
+    controller.dispose();
+  });
+
+  it("frames every element of a multiple selection", async () => {
+    const harness = createHarness();
+    const { calls, controller } = harness;
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "model.ifc",
+      downloadUrl: "http://storage.local/model.ifc",
+    });
+    harness.setEntityBounds(42, {
+      min: { x: 0, y: 0, z: 0 },
+      max: { x: 1, y: 1, z: 1 },
+    });
+    harness.setEntityBounds(84, {
+      min: { x: 10, y: -2, z: 3 },
+      max: { x: 12, y: 2, z: 4 },
+    });
+    controller.selectEntity(42);
+    controller.selectEntity(84, undefined, true);
+    const framesBefore = calls.frames.length;
+
+    controller.frameSelection();
+
+    expect(calls.frames.slice(framesBefore)).toEqual([
+      { min: { x: 0, y: -2, z: 0 }, max: { x: 12, y: 2, z: 4 } },
+    ]);
     controller.dispose();
   });
 
