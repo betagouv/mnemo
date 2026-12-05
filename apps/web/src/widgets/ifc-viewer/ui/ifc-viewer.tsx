@@ -389,7 +389,8 @@ export function ProjectViewer({
         <BcfMarkers
           topics={snapshot.phase === "ready" ? markerTopics : []}
           getViewer={getViewer}
-          activeId={activeBcfTopicId}
+          // The open remark is highlighted only while its panel shows it.
+          activeId={activePanel === "bcf" ? activeBcfTopicId : null}
           onSelect={(id) => {
             void bcfPanelRef.current?.open(id);
             openPanel("bcf", "annotations");

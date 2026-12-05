@@ -20,17 +20,19 @@ export function BcfExchange({
     null,
   );
   return (
-    <details>
-      <summary className="cursor-pointer text-[var(--text-action-high-blue-france)]">
-        Importer / exporter
-      </summary>
-      <div className="grid gap-3 pt-3">
+    <section className="grid gap-2" aria-labelledby="bcf-exchange-title">
+      <div className="flex flex-wrap items-center gap-x-2">
+        <h3 id="bcf-exchange-title" className="!m-0 !text-sm">
+          Fichier BCF
+        </h3>
         <Button
-          priority="secondary"
+          priority="tertiary no outline"
           size="small"
+          iconId="fr-icon-download-line"
+          title="Exporter toutes les remarques au format BCF"
           linkProps={{ href: `/api/projects/${projectId}/bcf`, download: true }}
         >
-          Exporter les remarques (.bcf)
+          Exporter
         </Button>
         {canImport ? (
           <>
@@ -88,23 +90,25 @@ export function BcfExchange({
               }}
             />
             <Button
-              priority="secondary"
+              priority="tertiary no outline"
               size="small"
+              iconId="fr-icon-upload-line"
+              title="Importer des remarques depuis un fichier BCF"
               disabled={busy}
               onClick={() => input.current?.click()}
             >
-              {busy ? "Import…" : "Importer un fichier BCF"}
+              {busy ? "Import…" : "Importer"}
             </Button>
           </>
         ) : null}
-        {notice ? (
-          <Alert
-            severity={notice.error ? "error" : "info"}
-            small
-            description={notice.text}
-          />
-        ) : null}
       </div>
-    </details>
+      {notice ? (
+        <Alert
+          severity={notice.error ? "error" : "info"}
+          small
+          description={notice.text}
+        />
+      ) : null}
+    </section>
   );
 }

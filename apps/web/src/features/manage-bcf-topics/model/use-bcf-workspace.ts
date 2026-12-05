@@ -127,6 +127,7 @@ export function useBcfWorkspace({
       )
         return;
       requestRevision.current += 1;
+      onActiveTopicChange(null);
       setBusy(false);
       setError(null);
       setCreation((previous) => ({
@@ -135,7 +136,7 @@ export function useBcfWorkspace({
       }));
       setScreen("create");
     },
-    [permissions.createTopic, screen],
+    [permissions.createTopic, screen, onActiveTopicChange],
   );
   useImperativeHandle(ref, () => ({ open, create }), [open, create]);
   useEffect(() => {
@@ -215,6 +216,7 @@ export function useBcfWorkspace({
 
   const backToList = () => {
     requestRevision.current++;
+    onActiveTopicChange(null);
     setScreen("list");
   };
   return {
