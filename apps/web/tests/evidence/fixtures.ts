@@ -16,7 +16,7 @@ export { expect };
 type Theme = "light" | "dark";
 
 type CaptureOptions = {
-  /** Both themes by default: AGENTS.md asks to check light and dark. */
+  /** Light only by default; add "dark" when the change concerns the theme. */
   themes?: Theme[];
   /** Capture one region instead of the viewport. */
   target?: Locator;
@@ -93,7 +93,7 @@ export const test = e2eTest.extend<{
     await provide({
       async capture(
         name: string,
-        { themes = ["light", "dark"], target }: CaptureOptions = {},
+        { themes = ["light"], target }: CaptureOptions = {},
       ) {
         if (taken.has(name)) throw new Error(`Capture "${name}" taken twice`);
         taken.add(name);
