@@ -192,11 +192,12 @@ export class IfcModelLoader {
         authored,
         signal,
       );
-      if (progressive && placed.placement.moves)
-        throw new Error(
-          "Le repère du projet vient d’être défini dans une autre session. Réessayez le chargement.",
-        );
-      if (!progressive)
+      // A model shown as it streamed may still have to move: the server reveals
+      // a site-local bake's rotation only with its last event, and another
+      // session may have pinned the project frame meanwhile.
+      const replace = progressive && placed.placement.moves;
+      if (replace) meshes.withdraw();
+      if (!progressive || replace)
         for (const batch of batches(authored, placedBatchSize)) {
           meshes.add(batch.map(placed.placement.place));
           await nextTask();
