@@ -39,6 +39,8 @@ test("uses contextual panels without empty properties or unavailable tools", asy
     ).toBeVisible();
     const buttons = tools.getByRole("button");
     const order = [
+      "Annuler (Ctrl+Z)",
+      "Rétablir (Ctrl+Y)",
       "Maquettes et relevés",
       "Vues en plan",
       "Coupes",
@@ -53,7 +55,7 @@ test("uses contextual panels without empty properties or unavailable tools", asy
     }
     expect(
       await buttons
-        .nth(1)
+        .nth(3)
         .evaluate((button) => getComputedStyle(button, "::before").maskImage),
     ).toContain("/floor-plan.svg");
     for (const button of [

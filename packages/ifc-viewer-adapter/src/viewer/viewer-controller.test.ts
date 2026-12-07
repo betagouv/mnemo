@@ -2326,3 +2326,117 @@ it("routes measuring clicks without selecting BIM entities and releases its hand
   expect(calls.rendererCreated).toBe(1);
   controller.dispose();
 });
+
+describe("display history", () => {
+  async function loadedHarness() {
+    const harness = createHarness();
+    for (const assetId of ["model-a", "model-b"])
+      await harness.controller.loadIfc({
+        assetId,
+        fileName: `${assetId}.ifc`,
+        downloadUrl: `http://storage.local/${assetId}.ifc`,
+      });
+    return harness;
+  }
+
+  it("undoes and redoes model visibility without moving the camera", async () => {
+    const { calls, controller } = await loadedHarness();
+    const model = { kind: "model" } as const;
+    controller.setLayerVisibility("model-a", model, "hide");
+    controller.setLayerVisibility("model-b", model, "opacity");
+    expect(controller.getSnapshot().history.undoLabel).toBe(
+      "Mettre en transparence model-b.ifc",
+    );
+
+    controller.undoDisplay();
+    expect(controller.getLayerVisibility("model-b", model)).toBe("show");
+    expect(controller.getLayerVisibility("model-a", model)).toBe("hide");
+    controller.undoDisplay();
+    expect(controller.getLayerVisibility("model-a", model)).toBe("show");
+    expect(controller.getSnapshot().history).toEqual({
+      undoLabel: null,
+      redoLabel: "Masquer model-a.ifc",
+    });
+
+    controller.redoDisplay();
+    expect(controller.getLayerVisibility("model-a", model)).toBe("hide");
+    expect(calls.fitToView).toBe(0);
+    expect(calls.cameraPosesApplied).toBe(0);
+    expect(calls.rendererCreated).toBe(1);
+    controller.dispose();
+  });
+
+  it("records nothing when the visibility does not change", async () => {
+    const { controller } = await loadedHarness();
+    controller.setLayerVisibility("model-a", { kind: "model" }, "show");
+    controller.resetLayerVisibility();
+    expect(controller.getSnapshot().history.undoLabel).toBeNull();
+    controller.dispose();
+  });
+
+  it("undoes a selection isolation and keeps the filters applied since", async () => {
+    const { controller } = await loadedHarness();
+    controller.selectModelEntity("model-b", 42);
+    controller.isolateSelection();
+    const ids = controller.findBimIds({ ifcClasses: ["IfcWall"] });
+    controller.applyVisualPlan(
+      { colors: [{ ids, color: [0, 1, 0, 1] }], label: "Murs en vert" },
+      { preserveSelectionIsolation: true },
+    );
+
+    controller.undoDisplay();
+    expect(controller.getSnapshot().selectionIsolationActive).toBe(false);
+    expect(controller.getSnapshot().visual.label).toBe("Murs en vert");
+
+    controller.redoDisplay();
+    expect(controller.getSnapshot().selectionIsolationActive).toBe(true);
+    controller.clearSelectionIsolation();
+    controller.undoDisplay();
+    expect(controller.getSnapshot().selectionIsolationActive).toBe(true);
+    controller.dispose();
+  });
+
+  it("shows a hidden section again where it was moved", async () => {
+    const { controller } = createHarness();
+    await controller.init();
+    controller.showSectionPlane();
+    controller.setSectionPosition(25);
+    controller.hideSection();
+    expect(controller.getSnapshot().history.undoLabel).toBe("Masquer la coupe");
+
+    controller.undoDisplay();
+    expect(controller.getSnapshot().section.active).toBe("plane");
+    expect(controller.getSnapshot().section.plane.position).toBe(25);
+    controller.undoDisplay();
+    expect(controller.getSnapshot().section.active).toBeNull();
+    controller.dispose();
+  });
+
+  it("undoes changes recorded outside the controller in one step when grouped", async () => {
+    const { controller } = await loadedHarness();
+    const clouds = new Set(["scan"]);
+    controller.setLayerVisibility("model-a", { kind: "model" }, "hide");
+    controller.groupDisplayChanges(
+      "Rétablir la visibilité des fichiers",
+      () => {
+        controller.resetLayerVisibility();
+        clouds.delete("scan");
+        controller.recordDisplayChange({
+          label: "Afficher scan.copc.laz",
+          undo: () => clouds.add("scan"),
+          redo: () => clouds.delete("scan"),
+        });
+      },
+    );
+
+    controller.undoDisplay();
+    expect(clouds.has("scan")).toBe(true);
+    expect(controller.getLayerVisibility("model-a", { kind: "model" })).toBe(
+      "hide",
+    );
+    expect(controller.getSnapshot().history.undoLabel).toBe(
+      "Masquer model-a.ifc",
+    );
+    controller.dispose();
+  });
+});

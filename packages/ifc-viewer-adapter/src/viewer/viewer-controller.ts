@@ -27,7 +27,12 @@ import type {
   PointCloudTransform,
 } from "@mnemo/point-cloud-viewer-adapter";
 import type { IfcBimQuery, IfcElementSummary } from "../loading/bim-index";
-import { BimLayerVisibility } from "./bim-layer-visibility";
+import {
+  BimLayerVisibility,
+  sameLayerEffect,
+  type BimLayerState,
+} from "./bim-layer-visibility";
+import { DisplayHistory, type DisplayChange } from "./display-history";
 import { ElementTables } from "../element-table/element-table";
 import {
   IfcModelLoader,
@@ -48,6 +53,7 @@ import type {
   BimLayerTarget,
   CapturedBcfViewpoint,
   IfcModelSnapshot,
+  IfcSectionSnapshot,
   IfcViewerRuntime,
   IfcViewerSnapshot,
   IfcVisualPlan,
@@ -162,6 +168,9 @@ export class IfcViewerController {
   private bcfViewpointBase: IfcVisualPlan | null = null;
   private readonly pointCloudLayers: PointCloudLayers;
   private readonly projectFrame: ProjectFrame;
+  private readonly displayHistory = new DisplayHistory((history) =>
+    this.updateSnapshot({ history }),
+  );
   private projectionSwitchGeneration = 0;
   private backgroundColor: [number, number, number, number] = [
     0.97, 0.97, 0.985, 1,
@@ -361,11 +370,18 @@ export class IfcViewerController {
   }
 
   showSectionPlane() {
+    const previous = this.sections.snapshot.active;
     this.sections.showPlane();
+    if (previous !== "plane")
+      this.recordSectionToggle("Afficher le plan de coupe", previous, "plane");
   }
 
   showSectionBox() {
-    return this.sections.showBox();
+    const previous = this.sections.snapshot.active;
+    const shown = this.sections.showBox();
+    if (previous !== "box" && this.sections.snapshot.active === "box")
+      this.recordSectionToggle("Afficher la boîte de coupe", previous, "box");
+    return shown;
   }
 
   fitSectionBox() {
@@ -381,7 +397,9 @@ export class IfcViewerController {
   }
 
   sectionThroughPoints(start: Vec3, end: Vec3) {
-    this.sections.sectionThroughPoints(start, end);
+    this.recordSection("Couper selon le tracé", () =>
+      this.sections.sectionThroughPoints(start, end),
+    );
   }
 
   cancelSectionPick() {
@@ -389,11 +407,62 @@ export class IfcViewerController {
   }
 
   hideSection() {
+    const previous = this.sections.snapshot.active;
     this.sections.hide();
+    if (previous) this.recordSectionToggle("Masquer la coupe", previous, null);
   }
 
   resetSection() {
-    this.sections.reset();
+    this.recordSection("Réinitialiser la coupe", () => this.sections.reset());
+  }
+
+  /** Undo the last display change: visibility, isolation or section. */
+  undoDisplay() {
+    this.displayHistory.undo();
+  }
+
+  redoDisplay() {
+    this.displayHistory.redo();
+  }
+
+  /** Add a display change made outside the controller, such as a cloud's visibility. */
+  recordDisplayChange(change: DisplayChange) {
+    this.displayHistory.record(change);
+  }
+
+  /** Undo and redo the display changes made by `run` together. */
+  groupDisplayChanges(label: string, run: () => void) {
+    this.displayHistory.group(label, run);
+  }
+
+  /** Toggling keeps the plane or box as it was moved since, unlike a captured state. */
+  private recordSectionToggle(
+    label: string,
+    before: IfcSectionSnapshot["active"],
+    after: IfcSectionSnapshot["active"],
+  ) {
+    const show = (active: IfcSectionSnapshot["active"]) => {
+      if (active === "plane") this.sections.showPlane();
+      else if (active === "box") this.sections.showBox();
+      else this.sections.hide();
+    };
+    this.displayHistory.record({
+      label,
+      undo: () => show(before),
+      redo: () => show(after),
+    });
+  }
+
+  private recordSection(label: string, change: () => void) {
+    const before = this.sections.snapshot;
+    change();
+    const after = this.sections.snapshot;
+    if (after === before) return;
+    this.displayHistory.record({
+      label,
+      undo: () => this.sections.restore(before),
+      redo: () => this.sections.restore(after),
+    });
   }
 
   getStore() {
@@ -470,14 +539,42 @@ export class IfcViewerController {
     target: BimLayerTarget,
     mode: LayerVisibility,
   ) {
+    const before = this.layerVisibility.capture();
     if (!this.layerVisibility.set(assetId, target, mode)) return;
     this.updateModelSnapshot(assetId, {});
     this.renderer.requestRender();
+    this.recordLayers(
+      layerVisibilityLabel(
+        mode,
+        target,
+        this.snapshot.models.find((model) => model.assetId === assetId)
+          ?.fileName,
+      ),
+      before,
+    );
   }
 
   resetLayerVisibility() {
     if (this.disposed) return;
+    const before = this.layerVisibility.capture();
     this.layerVisibility.reset();
+    this.updateSnapshot({});
+    this.renderer.requestRender();
+    this.recordLayers("Rétablir la visibilité des maquettes", before);
+  }
+
+  private recordLayers(label: string, before: BimLayerState) {
+    const after = this.layerVisibility.capture();
+    if (sameLayerEffect(before, after)) return;
+    this.displayHistory.record({
+      label,
+      undo: () => this.restoreLayers(before),
+      redo: () => this.restoreLayers(after),
+    });
+  }
+
+  private restoreLayers(state: BimLayerState) {
+    this.layerVisibility.restore(state);
     this.updateSnapshot({});
     this.renderer.requestRender();
   }
@@ -890,8 +987,26 @@ export class IfcViewerController {
         this.snapshot.activeModelId,
     );
     if (!ids.length) return;
+    const previous = this.isolatedSelection();
+    this.isolateIds(ids);
+    // Commands rather than captured plans, so that filters changed since stay.
+    this.displayHistory.record({
+      label: "Isoler la sélection",
+      undo: () =>
+        previous ? this.isolateIds(previous) : this.clearSelectionIsolation(),
+      redo: () => this.isolateIds(ids),
+    });
+  }
+
+  private isolateIds(ids: number[]) {
     this.selectionIsolationBase ??= this.getVisualPlan();
     this.commitSelectionIsolation(this.selectionIsolationBase, ids);
+  }
+
+  /** The elements isolated from the selection, if any. */
+  private isolatedSelection() {
+    if (!this.selectionIsolationBase) return null;
+    return [...(this.ghostExceptIds ?? this.isolatedIds ?? [])];
   }
 
   private commitSelectionIsolation(
@@ -917,8 +1032,14 @@ export class IfcViewerController {
   clearSelectionIsolation() {
     const previous = this.selectionIsolationBase;
     if (!previous) return;
+    const isolated = this.isolatedSelection() ?? [];
     this.selectionIsolationBase = null;
     this.commitVisualPlan(previous, false);
+    this.displayHistory.record({
+      label: "Quitter l’isolation",
+      undo: () => this.isolateIds(isolated),
+      redo: () => this.clearSelectionIsolation(),
+    });
   }
 
   private commitVisualPlan(
@@ -1400,4 +1521,26 @@ export class IfcViewerController {
       listener(this.snapshot);
     }
   }
+}
+
+const layerActions: Record<LayerVisibility, string> = {
+  show: "Afficher",
+  opacity: "Mettre en transparence",
+  hide: "Masquer",
+};
+
+const layerTargets: Record<Exclude<BimLayerTarget["kind"], "model">, string> = {
+  storey: "un niveau",
+  unassigned: "les éléments hors niveau",
+  class: "une classe",
+  element: "un élément",
+};
+
+function layerVisibilityLabel(
+  mode: LayerVisibility,
+  target: BimLayerTarget,
+  fileName = "une maquette",
+) {
+  const what = target.kind === "model" ? fileName : layerTargets[target.kind];
+  return `${layerActions[mode]} ${what}`;
 }

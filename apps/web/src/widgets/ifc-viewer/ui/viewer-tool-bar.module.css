@@ -160,3 +160,12 @@
   width: 100%;
   text-align: left;
 }
+
+.list .item .trigger:global(.fr-btn)[aria-disabled="true"] {
+  color: var(--text-disabled-grey);
+  cursor: default;
+}
+
+.list .item .trigger:global(.fr-btn)[aria-disabled="true"]:hover {
+  background-color: transparent;
+}

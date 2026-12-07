@@ -1,5 +1,6 @@
 "use client";
 import Button from "@codegouvfr/react-dsfr/Button";
+import type { IfcViewerSnapshot } from "@mnemo/ifc-viewer-adapter";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import {
   viewerToolGroups,
@@ -17,6 +18,9 @@ export function ViewerToolBar({
   layerCount,
   canReadBcf,
   sectionActive,
+  history,
+  onUndo,
+  onRedo,
   onSelect,
   rootRef,
 }: {
@@ -26,6 +30,9 @@ export function ViewerToolBar({
   layerCount: number;
   canReadBcf: boolean;
   sectionActive: boolean;
+  history: IfcViewerSnapshot["history"];
+  onUndo: () => void;
+  onRedo: () => void;
   onSelect: (
     panel: ViewerPanelId,
     groupId: ViewerToolGroupId,
@@ -63,6 +70,22 @@ export function ViewerToolBar({
         de filtres actif{activeFilterGroupCount > 1 ? "s" : ""}
       </span>
       <ul className={styles.list}>
+        <HistoryButton
+          action="Annuler"
+          change={history.undoLabel}
+          iconId="fr-icon-arrow-go-back-line"
+          shortcut="Control+Z"
+          shortcutLabel="Ctrl+Z"
+          onClick={onUndo}
+        />
+        <HistoryButton
+          action="Rétablir"
+          change={history.redoLabel}
+          iconId="fr-icon-arrow-go-forward-line"
+          shortcut="Control+Y"
+          shortcutLabel="Ctrl+Y"
+          onClick={onRedo}
+        />
         {viewerToolGroups
           .filter((group) => canReadBcf || group.id !== "annotations")
           .map((group) => {
@@ -185,5 +208,49 @@ export function ViewerToolBar({
         ) : null}
       </ul>
     </div>
+  );
+}
+
+function HistoryButton({
+  action,
+  change,
+  iconId,
+  shortcut,
+  shortcutLabel,
+  onClick,
+}: {
+  action: "Annuler" | "Rétablir";
+  /** The change to undo or redo; nothing to do when null. */
+  change: string | null;
+  iconId: "fr-icon-arrow-go-back-line" | "fr-icon-arrow-go-forward-line";
+  shortcut: string;
+  shortcutLabel: string;
+  onClick: () => void;
+}) {
+  const description = change
+    ? `${action} : ${change} (${shortcutLabel})`
+    : `${action} (${shortcutLabel})`;
+  return (
+    <li className={styles.item}>
+      <Button
+        className={styles.trigger}
+        iconId={iconId}
+        nativeButtonProps={{
+          "aria-label": description,
+          "aria-keyshortcuts": shortcut,
+          // Focusable while unavailable, so that its tooltip still explains it.
+          "aria-disabled": change === null,
+        }}
+        onClick={() => {
+          if (change !== null) onClick();
+        }}
+        priority="tertiary no outline"
+        size="small"
+      >
+        <span aria-hidden="true" className={styles.tooltip}>
+          {description}
+        </span>
+      </Button>
+    </li>
   );
 }

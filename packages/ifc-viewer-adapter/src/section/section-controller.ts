@@ -304,6 +304,17 @@ export class SectionController {
     this.commit(createEmptySectionSnapshot());
   }
 
+  /** Return to a captured section, without the pick in progress at that time. */
+  restore(section: IfcSectionSnapshot) {
+    this.invalidatePick();
+    this.commit({
+      ...section,
+      pickMode: null,
+      draftPoint: null,
+      message: null,
+    });
+  }
+
   startPick(mode: "face" | "two-point") {
     if (this.isPicking) this.cancelPick();
     this.invalidatePick();
