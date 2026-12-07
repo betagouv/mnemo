@@ -95,7 +95,7 @@ services:
     environment:
       PORT: 8080
       RUST_LOG: info
-      MAX_FILE_SIZE_MB: 1536
+      MAX_FILE_SIZE_MB: 1024
       REQUEST_TIMEOUT_SECS: 900
       WORKER_THREADS: 4
       CACHE_DIR: /app/cache

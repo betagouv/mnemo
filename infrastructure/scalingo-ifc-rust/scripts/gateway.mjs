@@ -9,7 +9,7 @@ const upstream = `http://127.0.0.1:${upstreamPort}`;
 const token = process.env.IFC_SERVER_API_TOKEN;
 const storageEndpoint = process.env.S3_ENDPOINT;
 const bucket = process.env.S3_BUCKET;
-const maximumBytes = Number(process.env.MAX_FILE_SIZE_MB ?? 1536) * 1024 * 1024;
+const maximumBytes = Number(process.env.MAX_FILE_SIZE_MB ?? 1024) * 1024 * 1024;
 let processorVersion = "unknown";
 
 if (!token || !storageEndpoint || !bucket) {
