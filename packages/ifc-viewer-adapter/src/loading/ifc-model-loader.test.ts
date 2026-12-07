@@ -8,6 +8,7 @@ import type {
 import type { ProjectMapReference } from "@mnemo/contracts/map-reference";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import type { ServerSite } from "./ifc-model-cache";
 import { IfcModelLoader, type LoadedIfcModel } from "./ifc-model-loader";
 import { ProjectFrame } from "../frame/project-frame";
 import { createEmptyViewerSnapshot } from "../viewer/viewer-snapshot";
@@ -17,7 +18,11 @@ vi.mock("./server-data-store", () => ({
   createServerDataStore: () => ({ entityCount: 1 }),
 }));
 
-type Placement = { eastings: number; rtc?: [number, number, number] };
+type Placement = {
+  eastings: number;
+  rtc?: [number, number, number];
+  site?: ServerSite;
+};
 const placements = new Map<string, Placement | Error>();
 let snapshot: IfcViewerSnapshot;
 let added: MeshData[][];
@@ -44,6 +49,7 @@ function createLoader(reference: ProjectMapReference | null = null) {
       getGPUDevice: () => null,
       getPipeline: () => null,
       getScene: () => ({
+        hasQueuedMeshes: () => false,
         removeMeshesForEntities: () => {
           removed += 1;
         },
@@ -65,7 +71,7 @@ function createLoader(reference: ProjectMapReference | null = null) {
           if (placement instanceof Error) throw placement;
           return {
             maxExpressId: 42,
-            site: null,
+            site: placement.site ?? null,
             dataModel: {
               entities: ServerEntityIndex.fromRows([]),
             } as unknown as DataModel,
@@ -153,6 +159,30 @@ it("shows the first model progressively and places the next ones once", async ()
     [],
     [],
   ]);
+});
+
+it("places again a first model whose site-local bake turns once streamed", async () => {
+  // The server reveals the IfcSite rotation only with the stream's last event.
+  placements.set("a", {
+    eastings: 652310,
+    rtc: [652310, 6862414, 0],
+    site: {
+      placement: [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 652310, 6862414, 0, 1],
+      verticesInSiteFrame: true,
+    },
+  });
+  placements.set("b", { eastings: 652322 });
+  const { load } = createLoader();
+  await load("a");
+  await load("b");
+
+  expect(removed).toBe(1);
+  expect(added).toHaveLength(3);
+  // Shown as streamed, then replaced turned: site X now points north (−Z).
+  expect(added[0]![0]!.positions[0]).toBeCloseTo(0.001, 9);
+  expect(added[1]![0]!.positions[2]).toBeCloseTo(-0.001, 9);
+  expect(snapshot).toMatchObject({ phase: "ready", meshCount: 2 });
+  expect(snapshot.models.every((model) => model.phase === "ready")).toBe(true);
 });
 
 it("expresses the scene in the persisted frame when its model is absent", async () => {

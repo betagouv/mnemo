@@ -8,9 +8,13 @@ set -eu
 
 export CACHE_DIR="${CACHE_DIR:-/tmp/mnemo-ifc-lite-cache}"
 export CORS_ORIGINS="${CORS_ORIGINS-}"
-export IFC_MAX_CONCURRENT_PARSES="${IFC_MAX_CONCURRENT_PARSES:-1}"
+# A streamed parse holds one admission slot until it ends, and fills its data
+# model cache from a second one: with a single slot, a parse longer than the
+# queue timeout never caches its data model and the viewer gets a 404.
+export IFC_MAX_CONCURRENT_PARSES="${IFC_MAX_CONCURRENT_PARSES:-3}"
 export IFC_ADMISSION_QUEUE_TIMEOUT_SECS="${IFC_ADMISSION_QUEUE_TIMEOUT_SECS:-120}"
-export MAX_FILE_SIZE_MB="${MAX_FILE_SIZE_MB:-1024}"
+# Compared with the decompressed size of an .ifczip.
+export MAX_FILE_SIZE_MB="${MAX_FILE_SIZE_MB:-1536}"
 export REQUEST_TIMEOUT_SECS="${REQUEST_TIMEOUT_SECS:-900}"
 export INITIAL_BATCH_SIZE="${INITIAL_BATCH_SIZE:-10}"
 export MAX_BATCH_SIZE="${MAX_BATCH_SIZE:-10}"

@@ -32,6 +32,21 @@ export class FederatedMeshes {
     this.scene.renderer.requestRender();
   }
 
+  /** Take this model's meshes out of the scene, keeping its ID range. */
+  withdraw() {
+    const { renderer } = this.scene;
+    const scene = renderer.getScene();
+    const device = renderer.getGPUDevice();
+    const pipeline = renderer.getPipeline();
+    // Queued fragments would otherwise reach the scene after their removal.
+    if (device && pipeline)
+      while (scene.hasQueuedMeshes())
+        scene.flushPending(device, pipeline, Number.POSITIVE_INFINITY);
+    if (this.ids.size) scene.removeMeshesForEntities(this.ids);
+    this.ids.clear();
+    renderer.requestRender();
+  }
+
   expressIds() {
     const offset = this.reservedOffset();
     return [...this.ids].map((id) => id - offset);
