@@ -34,6 +34,9 @@ export function useViewerFeedback(
     } else if (modifier.reset === "selection-isolation") {
       viewer.clearSelectionIsolation();
       setFeedback(null);
+    } else if (modifier.reset === "bcf-viewpoint") {
+      viewer.clearBcfViewpoint();
+      setFeedback(null);
     } else if (modifier.reset === "visual") {
       const restoration = resetBimFilters();
       if (!restoration) return;

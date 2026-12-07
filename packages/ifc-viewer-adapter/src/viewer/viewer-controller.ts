@@ -158,6 +158,8 @@ export class IfcViewerController {
   private ghostExceptIds: Set<number> | null = null;
   private colorOverrides = new Map<number, [number, number, number, number]>();
   private selectionIsolationBase: IfcVisualPlan | null = null;
+  /** The plan a displayed BCF viewpoint replaced, restored when it closes. */
+  private bcfViewpointBase: IfcVisualPlan | null = null;
   private readonly pointCloudLayers: PointCloudLayers;
   private readonly projectFrame: ProjectFrame;
   private projectionSwitchGeneration = 0;
@@ -527,8 +529,32 @@ export class IfcViewerController {
     return captureSceneBcfViewpoint(this.bcfContext(), components);
   }
 
+  /** Shows a viewpoint over the current filters, which it keeps to restore. */
   applyBcfViewpoint(data: BcfViewpointPayload, targetDistance: number) {
-    return applySceneBcfViewpoint(this.bcfContext(), data, targetDistance);
+    const base =
+      this.bcfViewpointBase ??
+      this.selectionIsolationBase ??
+      this.getVisualPlan();
+    return applySceneBcfViewpoint(
+      {
+        ...this.bcfContext(),
+        applyVisualPlan: (plan) => {
+          this.selectionIsolationBase = null;
+          this.bcfViewpointBase = base;
+          this.commitVisualPlan(plan, false);
+        },
+      },
+      data,
+      targetDistance,
+    );
+  }
+
+  clearBcfViewpoint() {
+    const previous = this.bcfViewpointBase;
+    if (!previous) return;
+    this.selectionIsolationBase = null;
+    this.bcfViewpointBase = null;
+    this.commitVisualPlan(previous, false);
   }
 
   fitToView() {
@@ -852,6 +878,7 @@ export class IfcViewerController {
       return;
     }
     this.selectionIsolationBase = null;
+    this.bcfViewpointBase = null;
     this.commitVisualPlan(plan, false, revision);
   }
 
@@ -923,6 +950,7 @@ export class IfcViewerController {
     this.syncColorOverrides();
     this.updateSnapshot({
       selectionIsolationActive,
+      bcfViewpointActive: this.bcfViewpointBase !== null,
       visualRevision,
       visual: {
         mode: focusIds
@@ -978,6 +1006,7 @@ export class IfcViewerController {
 
     this.disposed = true;
     this.selectionIsolationBase = null;
+    this.bcfViewpointBase = null;
     this.floorPlans.clear();
     this.modelLoader.dispose();
     this.selectionGeneration += 1;

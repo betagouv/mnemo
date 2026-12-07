@@ -17,6 +17,7 @@ function createSnapshot(): IfcViewerSnapshot {
     selection: null,
     selectedElements: [],
     selectionIsolationActive: false,
+    bcfViewpointActive: false,
     visualRevision: 0,
     selectionPhase: "idle",
     selectionMessage: null,

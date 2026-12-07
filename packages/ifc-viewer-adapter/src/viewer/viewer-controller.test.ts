@@ -2163,6 +2163,41 @@ describe("IfcViewerController", () => {
     controller.dispose();
   });
 
+  it("restores the filters a BCF viewpoint replaced when it closes", async () => {
+    stubBcfSnapshot();
+    const { controller } = createHarness();
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "model.ifc",
+      downloadUrl: "http://storage.local/model.ifc",
+    });
+    const filters = {
+      focusIds: [42],
+      colors: [{ ids: [42], color: [0, 1, 0, 1] as const }],
+      label: "Filtres",
+    };
+    controller.applyVisualPlan(filters);
+    const filtered = controller.getVisualPlan();
+    const revision = controller.getSnapshot().visualRevision;
+    controller.resetVisuals();
+    const { data, targetDistance } = await controller.captureBcfViewpoint();
+    vi.unstubAllGlobals();
+    controller.applyVisualPlan(filters);
+
+    controller.applyBcfViewpoint(data, targetDistance);
+    expect(controller.getSnapshot()).toMatchObject({
+      bcfViewpointActive: true,
+      visual: { mode: "all", label: "Viewpoint BCF" },
+    });
+    expect(controller.getSnapshot().visualRevision).toBe(revision + 2);
+
+    controller.clearBcfViewpoint();
+    expect(controller.getSnapshot().bcfViewpointActive).toBe(false);
+    expect(controller.getVisualPlan()).toEqual(filtered);
+    expect(controller.getSnapshot().visualRevision).toBe(revision + 2);
+    controller.dispose();
+  });
+
   it("round-trips a BCF viewpoint without recreating or reframing the renderer", async () => {
     stubBcfSnapshot();
     const { calls, controller } = createHarness();
