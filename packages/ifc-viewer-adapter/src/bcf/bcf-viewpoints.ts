@@ -63,15 +63,12 @@ export async function captureSceneBcfViewpoint(
 
   // Draw and copy in one JS task, before the compositor releases the texture.
   context.renderScene();
-  const visibleIds = context.isolatedIds;
-  const fadedOpaqueIds = context.layerVisibility.ghostExceptIds;
-  const ghostOpaqueIds = context.ghostExceptIds;
-  const ghostColor = toARGBColor(
-    220,
-    220,
-    220,
-    context.snapshot.visual.contextOpacity * 255,
-  );
+  // BCF cannot fade objects: an isolation keeps its focus and hides the rest.
+  const visibleIds = isolationFocus([
+    context.isolatedIds,
+    context.ghostExceptIds,
+    context.layerVisibility.ghostExceptIds,
+  ]);
   const colorsByArgb = new Map<string, number[]>();
   for (const [expressId, color] of context.colorOverrides) {
     const argb = toARGBColor(
@@ -89,16 +86,6 @@ export async function captureSceneBcfViewpoint(
     ...context.hiddenIds,
     ...context.layerVisibility.hiddenIds,
   ]);
-  // Mesh IDs are already federated.
-  const fadedIds = [...context.models.values()]
-    .flatMap((model) => [...model.meshIds])
-    .filter(
-      (id) =>
-        !hidden.has(id) &&
-        ((fadedOpaqueIds && !fadedOpaqueIds.has(id)) ||
-          (ghostOpaqueIds && !ghostOpaqueIds.has(id))),
-    );
-  if (fadedIds.length) colorsByArgb.set(ghostColor, fadedIds);
   const references = indexBcfComponents(context.bcfObjects(), (asset, id) =>
     context.federation.toGlobalId(asset, id),
   );
@@ -309,4 +296,16 @@ export function computeSceneBcfMarkers(
       .filter((marker) => marker.positionSource !== "camera-position")
       .map((marker) => ({ ...marker, index: topic.number }));
   });
+}
+
+/** The objects every active isolation keeps in view, or null without one. */
+function isolationFocus(
+  focuses: readonly (ReadonlySet<number> | null)[],
+): Set<number> | null {
+  const active = focuses.filter((focus) => focus !== null);
+  if (!active.length) return null;
+  const [first, ...others] = active;
+  return new Set(
+    [...first].filter((id) => others.every((focus) => focus.has(id))),
+  );
 }

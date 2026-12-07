@@ -2053,14 +2053,18 @@ describe("IfcViewerController", () => {
         downloadUrl: "http://storage.local/model.ifc",
       });
     const unfaded = await controller.captureBcfViewpoint();
-    expect(unfaded.data.components?.coloring ?? []).toEqual([]);
+    expect(unfaded.data.components?.visibility?.defaultVisibility).not.toBe(
+      false,
+    );
     controller.setLayerVisibility("model-b", { kind: "model" }, "opacity");
     const { data } = await controller.captureBcfViewpoint();
+    expect(data.components?.coloring ?? []).toEqual([]);
+    expect(data.components?.visibility?.defaultVisibility).toBe(false);
     expect(
-      data.components?.coloring?.flatMap(({ components }) =>
-        components.map((component) => component.authoringToolId),
+      data.components?.visibility?.exceptions?.map(
+        (component) => component.authoringToolId,
       ),
-    ).toEqual(["model-b:42"]);
+    ).not.toContain("model-b:42");
     vi.unstubAllGlobals();
     expect(controller.applyBcfViewpoint(data, 10)).toEqual([]);
     controller.dispose();
@@ -2117,6 +2121,45 @@ describe("IfcViewerController", () => {
     expect(calls.frames.slice(framesBefore)).toEqual([
       { min: { x: 0, y: -2, z: 0 }, max: { x: 12, y: 2, z: 4 } },
     ]);
+    controller.dispose();
+  });
+
+  it("restores an isolation with faded context and its colours as a standard BCF isolation", async () => {
+    stubBcfSnapshot();
+    const { controller } = createHarness();
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "model.ifc",
+      downloadUrl: "http://storage.local/model.ifc",
+    });
+    controller.applyVisualPlan({
+      focusIds: [42],
+      showContext: true,
+      colors: [{ ids: [42], color: [0, 1, 0, 1] }],
+      label: "Filtres",
+    });
+
+    const capture = await controller.captureBcfViewpoint();
+    vi.unstubAllGlobals();
+    expect(capture.data.components).toMatchObject({
+      visibility: {
+        defaultVisibility: false,
+        exceptions: [{ ifcGuid: "3vB1mExampleGlobalId" }],
+      },
+      coloring: [
+        {
+          color: "FF00FF00",
+          components: [{ ifcGuid: "3vB1mExampleGlobalId" }],
+        },
+      ],
+    });
+
+    controller.resetVisuals();
+    controller.applyBcfViewpoint(capture.data, capture.targetDistance);
+    expect(controller.getVisualPlan()).toMatchObject({
+      focusIds: [42],
+      colors: [{ ids: [42], color: [0, 1, 0, 1] }],
+    });
     controller.dispose();
   });
 
