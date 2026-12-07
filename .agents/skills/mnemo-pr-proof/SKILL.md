@@ -15,7 +15,7 @@ Toutes celles qui s'appliquent, pas seulement la plus forte :
 
 | Le diff touche | Preuve |
 |---|---|
-| Un rendu : composant, panneau, page, style, thème (`apps/web/src/{screens,widgets,features,entities}/**/ui`, CSS) | **Captures** clair + sombre. Avant → après si l'écran existait sur `main`, sinon captures « nouveau » |
+| Un rendu : composant, panneau, page, style, thème (`apps/web/src/{screens,widgets,features,entities}/**/ui`, CSS) | **Captures** en thème clair (sombre seulement si le changement touche au thème ou aux couleurs). Avant → après si l'écran existait sur `main`, sinon captures « nouveau » |
 | Une interaction : panneau qui s'ouvre, sélection, outil 3D, glisser, parcours en plusieurs étapes | **Vidéo** du parcours, moins de 30 s, de l'écran de départ jusqu'à l'état changé |
 | Le rendu 3D, le chargement, le plan, la géométrie (`ifc-viewer-adapter`, `view-floor-plans`) | **Mesure** `main` → branche (temps, premier affichage, mémoire, écart en mm). Une capture 3D illustre, elle ne prouve pas |
 | Un bug | **Le test qui échoue sans le correctif**, lancé sur `main` ou correctif retiré |
@@ -28,7 +28,7 @@ Un signal sans effet visible (refactorisation, déplacement de balisage) : une l
 Les captures viennent d'un scénario Playwright rejouable, pas de clics à la main : on rejoue le même scénario sur `main` et sur la branche, et les captures s'apparient par nom.
 
 - Un fichier par fonctionnalité : `apps/web/tests/evidence/<feature>.evidence.ts`. Le compléter s'il existe, sinon le créer sur le modèle de `data-tables.evidence.ts`.
-- Fixtures : `demoProject` crée la **maison de démonstration** (`apps/web/tests/fixtures/demo-maison/`) : 6 maquettes fédérées dans 6 systèmes de coordonnées et 4 remarques BCF commentées. Le relevé `maison.laz` s'ajoute avec `test.use({ demo: { bcf: true, pointCloud: true } })` (une minute de conversion de plus) ; `{ bcf: false }` l'allège. `openViewer(page, demoProject)` attend la scène prête ; `evidence.capture("nom")` prend clair et sombre (`{ themes: ["light"] }`, `{ target: locator }` pour un panneau seul).
+- Fixtures : `demoProject` crée la **maison de démonstration** (`apps/web/tests/fixtures/demo-maison/`) : 6 maquettes fédérées dans 6 systèmes de coordonnées et 4 remarques BCF commentées. Le relevé `maison.laz` s'ajoute avec `test.use({ demo: { bcf: true, pointCloud: true } })` (une minute de conversion de plus) ; `{ bcf: false }` l'allège. `openViewer(page, demoProject)` attend la scène prête ; `evidence.capture("nom")` prend le thème clair (`{ themes: ["light", "dark"] }` si le changement touche au thème, `{ target: locator }` pour un panneau seul).
 - Données manquantes pour l'écran à montrer (mesures, plan enregistré, filtre…) : les créer dans le scénario par l'interface, ou enrichir `demo-house.ts` si plusieurs scénarios en ont besoin. Ne jamais revenir à un projet de la base locale.
 - Nommer les captures d'après l'état montré (`panneau-ouvert`, `groupe-par-niveau`), jamais `step1`. Un nom = un état, identique avant et après.
 - Ces scénarios ne sont pas des tests : peu d'assertions, juste celles qui garantissent que l'écran est prêt. Ils ne tournent pas en CI.
@@ -65,7 +65,7 @@ node scripts/pr-evidence.mjs sheet
 
 Elle écrit dans `.evidence/<branche>/` : `index.html` (avant/après côte à côte), `proof.md` (section « Captures » avec les chemins locaux) et `attachments.txt`.
 
-**Regarder chaque image** (Read) avant de la montrer : écran prêt, pas de spinner, pas de maquette client, thème sombre correct. Refaire la capture si besoin.
+**Regarder chaque image** (Read) avant de la montrer : écran prêt, pas de spinner, pas de maquette client, thème sombre correct s'il a été capturé. Refaire la capture si besoin.
 
 ## 4. Montrer à l'utilisateur
 
