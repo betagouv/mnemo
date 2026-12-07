@@ -19,6 +19,7 @@ export function createEmptyViewerSnapshot(): IfcViewerSnapshot {
     models: [],
     activeModelId: null,
     selectionIsolationActive: false,
+    bcfViewpointActive: false,
     visualRevision: 0,
     visual: {
       mode: "all",

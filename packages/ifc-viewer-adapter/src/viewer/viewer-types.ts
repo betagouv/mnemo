@@ -49,6 +49,8 @@ export type IfcViewerSnapshot = {
   /** Advances for lasting visual commands, excluding temporary isolation. */
   visualRevision: number;
   selectionIsolationActive: boolean;
+  /** A BCF viewpoint temporarily replaces the filters until it is cleared. */
+  bcfViewpointActive: boolean;
   section: IfcSectionSnapshot;
   pointClouds: PointCloudSnapshot[];
   pointCloudOptions: PointCloudOptionsSnapshot;

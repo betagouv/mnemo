@@ -65,6 +65,24 @@ describe("getActiveViewerModifiers", () => {
     ]);
   });
 
+  it("closes a BCF viewpoint through its dedicated command", () => {
+    const snapshot = createEmptyViewerSnapshot();
+    snapshot.bcfViewpointActive = true;
+    snapshot.visual = {
+      ...snapshot.visual,
+      mode: "isolate",
+      label: "Viewpoint BCF",
+      matchCount: 1,
+    };
+    expect(getActiveViewerModifiers(snapshot)).toEqual([
+      expect.objectContaining({
+        id: "bcf-viewpoint",
+        reset: "bcf-viewpoint",
+        label: "Viewpoint BCF",
+      }),
+    ]);
+  });
+
   it("routes a clipping box to its own controls, but hides the indicator when disabled", () => {
     const snapshot = createEmptyViewerSnapshot();
     snapshot.section.active = "box";

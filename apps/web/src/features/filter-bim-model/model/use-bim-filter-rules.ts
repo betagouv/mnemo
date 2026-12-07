@@ -57,7 +57,7 @@ export function useBimFilterRules(
       if (snapshot.visualRevision === lastRevision) return;
       lastRevision = snapshot.visualRevision;
       if (applying.current) return;
-      // Scene resets and BCF viewpoints retain definitions and disable effects.
+      // Scene resets retain definitions and disable effects.
       base.current = viewer.getVisualPlan();
       onExternalVisualChange();
     });

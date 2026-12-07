@@ -187,6 +187,14 @@ export function TopicList({
                     {topic.commentCount}
                     <span className="fr-sr-only"> commentaire(s)</span>
                   </span>
+                  <span>
+                    <span
+                      className="fr-icon-camera-line fr-icon--xs"
+                      aria-hidden
+                    />{" "}
+                    {topic.viewpointCount}
+                    <span className="fr-sr-only"> vue(s)</span>
+                  </span>
                 </span>
               </button>
             </li>

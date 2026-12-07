@@ -8,7 +8,12 @@ export type ViewerActiveModifier = {
   icon: string;
   panel: ViewerPanelId;
   group: ViewerToolGroupId;
-  reset?: "section" | "visual" | "visibility" | "selection-isolation";
+  reset?:
+    | "section"
+    | "visual"
+    | "visibility"
+    | "selection-isolation"
+    | "bcf-viewpoint";
 };
 
 type ModifierSource = {
@@ -52,9 +57,10 @@ export function getActiveViewerModifiers(
     const modifier = source.getActive(snapshot);
     return modifier ? [modifier] : [];
   });
-  if (snapshot.visual.mode !== "all")
+  if (snapshot.visual.mode !== "all") {
+    const reset = visualReset(snapshot);
     modifiers.push({
-      id: snapshot.selectionIsolationActive ? "selection-isolation" : "visual",
+      id: reset,
       label: snapshot.visual.label || "Affichage modifié",
       icon:
         snapshot.visual.mode === "color"
@@ -62,10 +68,9 @@ export function getActiveViewerModifiers(
           : "fr-icon-filter-line",
       panel: "filters",
       group: "filters",
-      reset: snapshot.selectionIsolationActive
-        ? "selection-isolation"
-        : "visual",
+      reset,
     });
+  }
   if (visibilityChanged)
     modifiers.push({
       id: "visibility",
@@ -76,4 +81,11 @@ export function getActiveViewerModifiers(
       reset: "visibility",
     });
   return modifiers;
+}
+
+/** Temporary displays restore the filters beneath them; filters reset. */
+function visualReset(snapshot: IfcViewerSnapshot) {
+  if (snapshot.selectionIsolationActive) return "selection-isolation";
+  if (snapshot.bcfViewpointActive) return "bcf-viewpoint";
+  return "visual";
 }
