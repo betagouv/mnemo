@@ -129,7 +129,7 @@ test("keeps the server processing of a large IFC and opens the viewer from it", 
     await expect(
       page.locator('canvas[aria-label^="Vue 3D"][data-phase="ready"]'),
     ).toBeVisible({ timeout: 180_000 });
-    expect([...ifcRequests]).toEqual([["artifact", 200]]);
+    expect([...ifcRequests]).toEqual([["artifact", 206]]);
   } finally {
     await database.close();
   }

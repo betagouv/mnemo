@@ -14,6 +14,8 @@ import {
 import type {
   IfcModelCache,
   IfcModelCacheEntry,
+  IfcModelCopy,
+  IfcModelCopyWriter,
   IfcServerRecording,
   ServerSite,
 } from "./ifc-model-cache";
@@ -43,15 +45,16 @@ export type IfcServerCacheTarget = {
   entry: IfcModelCacheEntry;
 };
 
-const dataModelRetryMs = 1_000;
+const retryDelayMs = 1_000;
 const dataModelTimeoutMs = 180_000;
 
-function waitForDataModel(signal?: AbortSignal) {
+/** Resolves after a short pause, or rejects as soon as the load is aborted. */
+function waitBeforeRetry(signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", abort);
       resolve();
-    }, dataModelRetryMs);
+    }, retryDelayMs);
     function abort() {
       clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
@@ -77,7 +80,7 @@ async function fetchDataModel(baseUrl: string, signal?: AbortSignal) {
     await response.body?.cancel();
     if (Date.now() >= deadline)
       throw new Error("Le délai de préparation des données IFC est dépassé.");
-    await waitForDataModel(signal);
+    await waitBeforeRetry(signal);
   }
 }
 
@@ -163,7 +166,7 @@ async function withPipeline<T>(
 async function fetchRecording(
   baseUrl: string,
   onBatch: (batch: ParquetBatch) => void,
-  keepBatches: boolean,
+  openCopy: OpenCopy | undefined,
   signal?: AbortSignal,
   onProgress?: (fraction: number) => void,
 ): Promise<Recorded> {
@@ -183,7 +186,7 @@ async function fetchRecording(
     let stats: ParquetStreamResult["stats"] | null = null;
     let metadata: ParquetStreamResult["metadata"] | null = null;
     let site: ServerSite | null = null;
-    const batches: ArrayBuffer[] = [];
+    const copy = await openCopy?.();
     for await (const value of readChunks(body)) {
       const chunk = decoder.decode(value, { stream: true });
       let offset = 0;
@@ -225,8 +228,7 @@ async function fetchRecording(
           const bytes = new Uint8Array(binary.length);
           for (let index = 0; index < binary.length; index += 1)
             bytes[index] = binary.charCodeAt(index);
-          if (keepBatches) batches.push(bytes.buffer);
-          await pipeline.push(bytes.buffer);
+          await pushAndKeep(pipeline, copy, bytes.buffer);
         }
         if (event.type === "complete") {
           stats = event.stats ?? null;
@@ -244,7 +246,6 @@ async function fetchRecording(
       stats,
       metadata,
       site,
-      batches,
       dataModel: await fetchDataModel(baseUrl, signal),
       totalMeshes,
     };
@@ -254,35 +255,118 @@ async function fetchRecording(
 type Recorded = IfcServerRecording & { totalMeshes: number };
 
 /**
+ * Starts the browser copy of the model being fetched, given its size when the
+ * server announces it. Null when the copy cannot be kept.
+ */
+type OpenCopy = (expectedBytes?: number) => Promise<IfcModelCopyWriter | null>;
+
+/** Hand a batch to the scene and to the copy; neither holds the model whole. */
+async function pushAndKeep(
+  pipeline: ReturnType<typeof createBatchPipeline>,
+  copy: IfcModelCopyWriter | null | undefined,
+  bytes: ArrayBuffer,
+) {
+  await Promise.all([pipeline.push(bytes), copy?.add(bytes)]);
+}
+
+/**
+ * A long response would not survive a reader slower than the network: the
+ * scene and the browser copy set the pace. The artifact is read in slices.
+ */
+const defaultArtifactSliceBytes = 32 * 1024 ** 2;
+const artifactSliceAttempts = 3;
+
+/** Where the artifact is, and how it is cut for reading. */
+type ArtifactSource = { baseUrl: string; sliceBytes: number };
+
+type ArtifactSlice = { bytes: Uint8Array; headers: Headers };
+
+/** One slice of the artifact, or null when the server has no such artifact. */
+async function readArtifactSlice(
+  { baseUrl, sliceBytes }: ArtifactSource,
+  start: number,
+  version: string | null,
+  signal?: AbortSignal,
+): Promise<ArtifactSlice | null> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await withStallLimit(
+        fetch(`${baseUrl}/artifact`, {
+          headers: {
+            range: `bytes=${start}-${start + sliceBytes - 1}`,
+            ...(version ? { "if-match": version } : {}),
+          },
+          signal,
+        }),
+      );
+      if (response.status !== 206) {
+        await response.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      return {
+        bytes: new Uint8Array(await readBytes(response)),
+        headers: response.headers,
+      };
+    } catch (error) {
+      if (signal?.aborted || attempt === artifactSliceAttempts) throw error;
+      await waitBeforeRetry(signal);
+    }
+  }
+}
+
+/** The slices of one version of the artifact, from the second one on. */
+async function* readFollowingSlices(
+  source: ArtifactSource,
+  totalBytes: number,
+  version: string,
+  signal?: AbortSignal,
+) {
+  for (
+    let start = source.sliceBytes;
+    start < totalBytes;
+    start += source.sliceBytes
+  ) {
+    const slice = await readArtifactSlice(source, start, version, signal);
+    if (!slice)
+      throw new Error(
+        "Le traitement IFC enregistré a changé. Réessayez le chargement.",
+      );
+    yield slice.bytes;
+  }
+}
+
+/**
  * Read the processing of the model that the server keeps beside its original.
  * Null when there is none to read: the caller then asks for a live parse.
  */
 async function fetchArtifact(
-  baseUrl: string,
+  source: ArtifactSource,
   onBatch: (batch: ParquetBatch) => void,
-  keepBatches: boolean,
+  openCopy: OpenCopy | undefined,
   signal?: AbortSignal,
   onProgress?: (fraction: number) => void,
 ): Promise<Recorded | null> {
-  const response = await withStallLimit(
-    fetch(`${baseUrl}/artifact`, { signal }),
+  const first = await readArtifactSlice(source, 0, null, signal);
+  const version = first?.headers.get("etag");
+  const totalBytes = Number(
+    /\/(\d+)$/.exec(first?.headers.get("content-range") ?? "")?.[1],
   );
-  if (!response.ok || !response.body) {
-    await response.body?.cancel().catch(() => undefined);
-    return null;
-  }
-  const body = response.body;
-  const batchCount = Number(response.headers.get("x-mnemo-ifc-batch-count"));
+  if (!first || !version || !(totalBytes > 0)) return null;
+  const slices = async function* () {
+    yield first.bytes;
+    yield* readFollowingSlices(source, totalBytes, version, signal);
+  };
+  /** Bytes received once each batch is in, to report progress in bytes. */
+  const bytesThroughBatch: number[] = [];
+  let receivedBytes = 0;
   return withPipeline(
     onBatch,
     signal,
     async (pipeline) => {
-      const batches: ArrayBuffer[] = [];
+      const copy = await openCopy?.(totalBytes);
       let summary: IfcStreamSummary | null = null;
       let dataModel: ArrayBuffer | null = null;
-      for await (const { kind, payload } of readIfcStreamFrames(
-        readChunks(body),
-      )) {
+      for await (const { kind, payload } of readIfcStreamFrames(slices())) {
         // Each payload owns its buffer: the reader copies it out of the chunks.
         const bytes = payload.buffer as ArrayBuffer;
         if (kind === "summary")
@@ -291,12 +375,16 @@ async function fetchArtifact(
           );
         else if (kind === "dataModel") dataModel = bytes;
         else {
-          if (keepBatches) batches.push(bytes);
-          await pipeline.push(bytes);
+          receivedBytes += bytes.byteLength;
+          bytesThroughBatch.push(receivedBytes);
+          await pushAndKeep(pipeline, copy, bytes);
         }
       }
       if (!summary || !dataModel)
         throw new Error("Le traitement IFC enregistré est incomplet.");
+      const totalMeshes = await pipeline.finish();
+      // The summary and the data model follow the last batch.
+      onProgress?.(1);
       return {
         maxExpressId: summary.maxExpressId,
         cacheKey: summary.cacheKey,
@@ -307,14 +395,15 @@ async function fetchArtifact(
           mesh_coordinate_space: summary.meshCoordinateSpace ?? undefined,
           site_transform: summary.siteTransform,
         }),
-        batches,
         dataModel,
-        totalMeshes: await pipeline.finish(),
+        totalMeshes,
       };
     },
-    batchCount > 0
-      ? (consumed) => onProgress?.(Math.min(1, consumed / batchCount))
-      : undefined,
+    // In bytes: batches differ widely in size, their count would mislead.
+    (consumed) =>
+      onProgress?.(
+        Math.min(1, (bytesThroughBatch[consumed - 1] ?? 0) / totalBytes),
+      ),
   );
 }
 
@@ -339,30 +428,35 @@ const isPlacementMatrix = (value: unknown): value is number[] =>
   value.length === 16 &&
   value.every((entry) => typeof entry === "number" && Number.isFinite(entry));
 
-/** Decode a recording as if the server were sending it again. */
+/** Decode a stored copy as if the server were sending it again. */
 function replay(
-  recording: IfcServerRecording,
+  { batchCount, batches, ...recording }: IfcModelCopy,
   onBatch: (batch: ParquetBatch) => void,
   signal?: AbortSignal,
   onProgress?: (fraction: number) => void,
-) {
-  const count = recording.batches.length;
+): Promise<Recorded> {
   return withPipeline(
     onBatch,
     signal,
     async (pipeline) => {
-      for (const bytes of recording.batches) await pipeline.push(bytes);
+      for await (const bytes of batches()) await pipeline.push(bytes);
       return { ...recording, totalMeshes: await pipeline.finish() };
     },
-    (consumed) => onProgress?.(consumed / count),
+    (consumed) => onProgress?.(consumed / batchCount),
   );
 }
 
 /** The stored processing when the server has one, a live parse otherwise. */
 async function fetchFromServer(
-  ...source: Parameters<typeof fetchRecording>
+  artifact: ArtifactSource,
+  ...load: Parameters<typeof fetchRecording> extends [string, ...infer Rest]
+    ? Rest
+    : never
 ): Promise<Recorded> {
-  return (await fetchArtifact(...source)) ?? fetchRecording(...source);
+  return (
+    (await fetchArtifact(artifact, ...load)) ??
+    fetchRecording(artifact.baseUrl, ...load)
+  );
 }
 
 async function readCached({ cache, entry }: IfcServerCacheTarget) {
@@ -382,32 +476,44 @@ async function readCached({ cache, entry }: IfcServerCacheTarget) {
 export function createIfcServerGeometryClient(
   baseUrl: string,
   target?: IfcServerCacheTarget,
+  { artifactSliceBytes = defaultArtifactSliceBytes } = {},
 ): IfcServerGeometryClient {
   return {
     async stream(onBatch, signal, onProgress) {
       const cached = target ? await readCached(target) : null;
+      const copy: { writer: IfcModelCopyWriter | null } = { writer: null };
+      const openCopy: OpenCopy | undefined =
+        target && !cached
+          ? async (expectedBytes) => {
+              copy.writer = await target.cache
+                .begin(target.entry, expectedBytes)
+                .catch(() => null);
+              return copy.writer;
+            }
+          : undefined;
       let recording: Recorded;
       let dataModel: DataModel;
       try {
         recording = cached
           ? await replay(cached, onBatch, signal, onProgress)
           : await fetchFromServer(
-              baseUrl,
+              { baseUrl, sliceBytes: artifactSliceBytes },
               onBatch,
-              Boolean(target),
+              openCopy,
               signal,
               onProgress,
             );
         dataModel = await decodeDataModel(recording.dataModel);
       } catch (error) {
+        void copy.writer?.abandon().catch(() => undefined);
         // An unreadable copy is dropped, so that a retry asks the server again.
         if (cached && target && !signal?.aborted)
           await target.cache.remove(target.entry).catch(() => undefined);
         throw error;
       }
       const { totalMeshes, ...encoded } = recording;
-      if (target && !cached)
-        void target.cache.write(target.entry, encoded).catch(() => undefined);
+      // Committed only now that the data model decodes.
+      void copy.writer?.commit(encoded).catch(() => undefined);
       return {
         result: {
           cache_key: encoded.cacheKey,

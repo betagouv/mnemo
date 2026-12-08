@@ -51,17 +51,29 @@ function stubLiveServer(
   );
 }
 
-/** The processing the server keeps, as its artifact route answers it. */
-function artifactResponse(
+/** The processing the server keeps, as its artifact route answers a slice. */
+function artifactRoute(
   frames: Array<[IfcStreamFrameKind, Uint8Array]>,
-  batchCount: number,
+  version = '"v1"',
 ) {
   const parts: Uint8Array[] = [ifcStreamHeader()];
   for (const [kind, payload] of frames)
     parts.push(ifcStreamFrameHeader(kind, payload.byteLength), payload);
-  return new Response(new Blob(parts as BlobPart[]), {
-    headers: { "x-mnemo-ifc-batch-count": String(batchCount) },
-  });
+  const artifact = new Blob(parts as BlobPart[]);
+  return (init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    if ((headers.get("if-match") ?? version) !== version)
+      return new Response(null, { status: 412 });
+    const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(headers.get("range")!)!;
+    const last = Math.min(Number(end), artifact.size - 1);
+    return new Response(artifact.slice(Number(start), last + 1), {
+      status: 206,
+      headers: {
+        "content-range": `bytes ${start}-${last}/${artifact.size}`,
+        etag: version,
+      },
+    });
+  };
 }
 
 const sitePlacement = [
@@ -84,12 +96,12 @@ const summaryFrame = (batchCount: number): [IfcStreamFrameKind, Uint8Array] => [
 ];
 
 /** Answers by route, recording the routes asked. */
-function stubServer(routes: Record<string, () => Response>) {
+function stubServer(routes: Record<string, (init?: RequestInit) => Response>) {
   const asked: string[] = [];
-  vi.stubGlobal("fetch", async (url: string) => {
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const route = url.slice(url.lastIndexOf("/") + 1);
     asked.push(route);
-    return routes[route]?.() ?? new Response(null, { status: 404 });
+    return routes[route]?.(init) ?? new Response(null, { status: 404 });
   });
   return asked;
 }
@@ -99,12 +111,32 @@ afterEach(() => {
   vi.mocked(decodeDataModel).mockClear();
 });
 
+/** A model as the fake cache holds it: whole, which the real one never does. */
+type StoredModel = IfcServerRecording & { batches: ArrayBuffer[] };
+
 function memoryCache() {
-  const recordings = new Map<string, IfcServerRecording>();
+  const recordings = new Map<string, StoredModel>();
   const cache: IfcModelCache = {
-    read: async ({ assetId }) => recordings.get(assetId) ?? null,
-    write: async ({ assetId }, recording) => {
-      recordings.set(assetId, recording);
+    read: async ({ assetId }) => {
+      const stored = recordings.get(assetId);
+      if (!stored) return null;
+      const { batches, ...recording } = stored;
+      return {
+        ...recording,
+        batchCount: batches.length,
+        async *batches() {
+          yield* batches;
+        },
+      };
+    },
+    begin: async ({ assetId }) => {
+      const batches: ArrayBuffer[] = [];
+      return {
+        add: async (batch) => void batches.push(batch),
+        commit: async (recording) =>
+          void recordings.set(assetId, { ...recording, batches }),
+        abandon: async () => undefined,
+      };
     },
     remove: async ({ assetId }) => {
       recordings.delete(assetId);
@@ -138,16 +170,13 @@ function batchResponse() {
 }
 
 describe("IFC server geometry client with a stored processing", () => {
-  const stored = () =>
-    artifactResponse(
-      [
-        ["batch", new Uint8Array([11, 12])],
-        ["batch", new Uint8Array([13])],
-        summaryFrame(2),
-        ["dataModel", new Uint8Array([9])],
-      ],
-      2,
-    );
+  const frames: Array<[IfcStreamFrameKind, Uint8Array]> = [
+    ["batch", new Uint8Array([11, 12])],
+    ["batch", new Uint8Array([13])],
+    summaryFrame(2),
+    ["dataModel", new Uint8Array([9])],
+  ];
+  const stored = artifactRoute(frames);
 
   it("reads the stored processing without asking for a live parse", async () => {
     const asked = stubServer({ artifact: stored });
@@ -163,6 +192,7 @@ describe("IFC server geometry client with a stored processing", () => {
     expect(asked).toEqual(["artifact"]);
     expect(meshes).toEqual([11, 12, 13]);
     expect(progress.at(-1)).toBe(1);
+    expect(progress).toEqual(progress.toSorted((a, b) => a - b));
     expect(loaded.maxExpressId).toBe(200_000_000);
     expect(loaded.result).toMatchObject({
       cache_key: "stored-key",
@@ -176,6 +206,59 @@ describe("IFC server geometry client with a stored processing", () => {
     expect(
       new Uint8Array(vi.mocked(decodeDataModel).mock.calls[0]![0]),
     ).toEqual(new Uint8Array([9]));
+  });
+
+  it("reads the artifact in slices, whatever they cut through", async () => {
+    const asked = stubServer({ artifact: stored });
+    const meshes: number[] = [];
+
+    await createIfcServerGeometryClient("/api/ifc", undefined, {
+      artifactSliceBytes: 7,
+    }).stream((batch) =>
+      meshes.push(...batch.meshes.map((mesh) => mesh.express_id)),
+    );
+
+    expect(meshes).toEqual([11, 12, 13]);
+    expect(asked.length).toBeGreaterThan(3);
+    expect(new Set(asked)).toEqual(new Set(["artifact"]));
+  });
+
+  it("asks again for a slice that the network dropped", async () => {
+    let dropped = false;
+    stubServer({
+      artifact: (init) => {
+        const first = new Headers(init?.headers).get("range") === "bytes=0-6";
+        if (first || dropped) return stored(init);
+        dropped = true;
+        throw new TypeError("network error");
+      },
+    });
+    const meshes: number[] = [];
+
+    await createIfcServerGeometryClient("/api/ifc", undefined, {
+      artifactSliceBytes: 7,
+    }).stream((batch) =>
+      meshes.push(...batch.meshes.map((mesh) => mesh.express_id)),
+    );
+
+    expect(dropped).toBe(true);
+    expect(meshes).toEqual([11, 12, 13]);
+  });
+
+  it("stops when the artifact is replaced while it is read", async () => {
+    const replaced = artifactRoute(frames, '"v2"');
+    stubServer({
+      artifact: (init) =>
+        new Headers(init?.headers).has("if-match")
+          ? replaced(init)
+          : stored(init),
+    });
+
+    await expect(
+      createIfcServerGeometryClient("/api/ifc", undefined, {
+        artifactSliceBytes: 7,
+      }).stream(() => undefined),
+    ).rejects.toThrow("a changé");
   });
 
   it("keeps a browser copy of it, replayed without the server", async () => {
@@ -217,7 +300,7 @@ describe("IFC server geometry client with a stored processing", () => {
 
   it("fails on a stored processing without its end", async () => {
     stubServer({
-      artifact: () => artifactResponse([["batch", new Uint8Array([11])]], 1),
+      artifact: artifactRoute([["batch", new Uint8Array([11])]]),
     });
 
     await expect(

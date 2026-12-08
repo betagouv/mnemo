@@ -66,6 +66,13 @@ The viewer asks an authorized Next.js route for the artifact first, and
 replays it through the pipeline of its browser cache. Without an artifact it
 can read, it asks for a live parse as before.
 
+The viewer reads the artifact in slices of 32 MiB (HTTP `Range`), each checked
+against the permissions again. The scene and the browser copy set the pace of
+the reading: on a 2.8 GB artifact, one long response was cut after a few
+minutes by a reader slower than the network. A slice that fails is asked
+again, and the `ETag` of the first slice (`If-Match`) stops a reading whose
+artifact was replaced meanwhile.
+
 This decision does not process the models uploaded before it, or remove the
 permanent IFC container.
 

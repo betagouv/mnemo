@@ -12,7 +12,6 @@ export class PrismaIfcArtifactRepository implements IfcArtifactRepository {
         format: true,
         object_key: true,
         size_bytes: true,
-        batch_count: true,
       },
     });
     return row
@@ -20,7 +19,6 @@ export class PrismaIfcArtifactRepository implements IfcArtifactRepository {
           format: row.format,
           objectKey: row.object_key,
           sizeBytes: Number(row.size_bytes),
-          batchCount: row.batch_count,
         }
       : null;
   }
