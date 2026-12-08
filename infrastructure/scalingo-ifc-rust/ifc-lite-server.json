@@ -1,5 +1,5 @@
 {
-  "version": "2.0.1-mnemo.1",
-  "url": "https://github.com/boehm-e/ifc-lite/releases/download/server-v2.0.1-mnemo.1/ifc-lite-server-server-v2.0.1-mnemo.1-linux-x64.tar.gz",
-  "sha256": "1556ab8887f579e57299186a13ce8325d401ba0616915ad651d698b01c13c802"
+  "version": "2.0.1-mnemo.2",
+  "url": "https://github.com/boehm-e/ifc-lite/releases/download/server-v2.0.1-mnemo.2/ifc-lite-server-server-v2.0.1-mnemo.2-linux-x64.tar.gz",
+  "sha256": "71b2c4ef48be375139f4b5363d67273b9064c8c06dfe5840200dbf8a31345e87"
 }
