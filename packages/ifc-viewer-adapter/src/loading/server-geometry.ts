@@ -1,5 +1,10 @@
 import type { MeshData as BrowserMeshData } from "@ifc-lite/geometry";
 import {
+  ifcStreamSummarySchema,
+  readIfcStreamFrames,
+  type IfcStreamSummary,
+} from "@mnemo/contracts/ifc-stream";
+import {
   decodeDataModel,
   type DataModel,
   type MeshData as ServerMeshData,
@@ -161,7 +166,7 @@ async function fetchRecording(
   keepBatches: boolean,
   signal?: AbortSignal,
   onProgress?: (fraction: number) => void,
-): Promise<IfcServerRecording & { totalMeshes: number }> {
+): Promise<Recorded> {
   const response = await withStallLimit(
     fetch(`${baseUrl}/stream`, { method: "POST", signal }),
   );
@@ -246,6 +251,73 @@ async function fetchRecording(
   });
 }
 
+type Recorded = IfcServerRecording & { totalMeshes: number };
+
+/**
+ * Read the processing of the model that the server keeps beside its original.
+ * Null when there is none to read: the caller then asks for a live parse.
+ */
+async function fetchArtifact(
+  baseUrl: string,
+  onBatch: (batch: ParquetBatch) => void,
+  keepBatches: boolean,
+  signal?: AbortSignal,
+  onProgress?: (fraction: number) => void,
+): Promise<Recorded | null> {
+  const response = await withStallLimit(
+    fetch(`${baseUrl}/artifact`, { signal }),
+  );
+  if (!response.ok || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  const body = response.body;
+  const batchCount = Number(response.headers.get("x-mnemo-ifc-batch-count"));
+  return withPipeline(
+    onBatch,
+    signal,
+    async (pipeline) => {
+      const batches: ArrayBuffer[] = [];
+      let summary: IfcStreamSummary | null = null;
+      let dataModel: ArrayBuffer | null = null;
+      for await (const { kind, payload } of readIfcStreamFrames(
+        readChunks(body),
+      )) {
+        // Each payload owns its buffer: the reader copies it out of the chunks.
+        const bytes = payload.buffer as ArrayBuffer;
+        if (kind === "summary")
+          summary = ifcStreamSummarySchema.parse(
+            JSON.parse(new TextDecoder().decode(payload)),
+          );
+        else if (kind === "dataModel") dataModel = bytes;
+        else {
+          if (keepBatches) batches.push(bytes);
+          await pipeline.push(bytes);
+        }
+      }
+      if (!summary || !dataModel)
+        throw new Error("Le traitement IFC enregistré est incomplet.");
+      return {
+        maxExpressId: summary.maxExpressId,
+        cacheKey: summary.cacheKey,
+        stats: summary.stats as unknown as ParquetStreamResult["stats"],
+        metadata:
+          summary.metadata as unknown as ParquetStreamResult["metadata"],
+        site: readSite({
+          mesh_coordinate_space: summary.meshCoordinateSpace ?? undefined,
+          site_transform: summary.siteTransform,
+        }),
+        batches,
+        dataModel,
+        totalMeshes: await pipeline.finish(),
+      };
+    },
+    batchCount > 0
+      ? (consumed) => onProgress?.(Math.min(1, consumed / batchCount))
+      : undefined,
+  );
+}
+
 /**
  * The server bakes `site_local` vertices without the IfcSite rotation; its
  * placement is the only way to restore it. Other bakes report it for its height.
@@ -286,6 +358,13 @@ function replay(
   );
 }
 
+/** The stored processing when the server has one, a live parse otherwise. */
+async function fetchFromServer(
+  ...source: Parameters<typeof fetchRecording>
+): Promise<Recorded> {
+  return (await fetchArtifact(...source)) ?? fetchRecording(...source);
+}
+
 async function readCached({ cache, entry }: IfcServerCacheTarget) {
   try {
     return await cache.read(entry);
@@ -295,9 +374,10 @@ async function readCached({ cache, entry }: IfcServerCacheTarget) {
 }
 
 /**
- * The IFC bytes stay in S3; the browser receives geometry and the decoded model.
- * With a cache target, the encoded answers are kept so that reopening the model
- * replays them without contacting the server.
+ * The IFC bytes stay in S3; the browser receives geometry and the decoded model,
+ * from the processing stored beside the original when there is one, from a
+ * live parse otherwise. With a cache target, the encoded answers are kept so
+ * that reopening the model replays them without contacting the server.
  */
 export function createIfcServerGeometryClient(
   baseUrl: string,
@@ -306,12 +386,12 @@ export function createIfcServerGeometryClient(
   return {
     async stream(onBatch, signal, onProgress) {
       const cached = target ? await readCached(target) : null;
-      let recording: IfcServerRecording & { totalMeshes: number };
+      let recording: Recorded;
       let dataModel: DataModel;
       try {
         recording = cached
           ? await replay(cached, onBatch, signal, onProgress)
-          : await fetchRecording(
+          : await fetchFromServer(
               baseUrl,
               onBatch,
               Boolean(target),

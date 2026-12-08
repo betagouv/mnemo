@@ -3,6 +3,11 @@ import {
   type DataModel,
   type MeshData,
 } from "@ifc-lite/server-client";
+import {
+  ifcStreamFrameHeader,
+  ifcStreamHeader,
+  type IfcStreamFrameKind,
+} from "@mnemo/contracts/ifc-stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -33,6 +38,60 @@ function geometryResponse() {
   return new Response(streamBody, {
     headers: { "x-mnemo-max-express-id": "200000000" },
   });
+}
+
+/** A server that keeps no processing of the model: it only parses it live. */
+function stubLiveServer(
+  live: (...request: Parameters<typeof fetch>) => unknown,
+) {
+  vi.stubGlobal("fetch", async (...request: Parameters<typeof fetch>) =>
+    String(request[0]).endsWith("/artifact")
+      ? new Response(null, { status: 404 })
+      : live(...request),
+  );
+}
+
+/** The processing the server keeps, as its artifact route answers it. */
+function artifactResponse(
+  frames: Array<[IfcStreamFrameKind, Uint8Array]>,
+  batchCount: number,
+) {
+  const parts: Uint8Array[] = [ifcStreamHeader()];
+  for (const [kind, payload] of frames)
+    parts.push(ifcStreamFrameHeader(kind, payload.byteLength), payload);
+  return new Response(new Blob(parts as BlobPart[]), {
+    headers: { "x-mnemo-ifc-batch-count": String(batchCount) },
+  });
+}
+
+const sitePlacement = [
+  0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 653157.42, 6870852, 0, 1,
+];
+const summaryFrame = (batchCount: number): [IfcStreamFrameKind, Uint8Array] => [
+  "summary",
+  new TextEncoder().encode(
+    JSON.stringify({
+      maxExpressId: 200_000_000,
+      cacheKey: "stored-key",
+      batchCount,
+      stats: { total_meshes: 3 },
+      metadata: { entity_count: 3 },
+      meshCoordinateSpace: "site_local",
+      siteTransform: sitePlacement,
+      buildingTransform: null,
+    }),
+  ),
+];
+
+/** Answers by route, recording the routes asked. */
+function stubServer(routes: Record<string, () => Response>) {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    const route = url.slice(url.lastIndexOf("/") + 1);
+    asked.push(route);
+    return routes[route]?.() ?? new Response(null, { status: 404 });
+  });
+  return asked;
 }
 
 afterEach(() => {
@@ -78,6 +137,95 @@ function batchResponse() {
   );
 }
 
+describe("IFC server geometry client with a stored processing", () => {
+  const stored = () =>
+    artifactResponse(
+      [
+        ["batch", new Uint8Array([11, 12])],
+        ["batch", new Uint8Array([13])],
+        summaryFrame(2),
+        ["dataModel", new Uint8Array([9])],
+      ],
+      2,
+    );
+
+  it("reads the stored processing without asking for a live parse", async () => {
+    const asked = stubServer({ artifact: stored });
+    const meshes: number[] = [];
+    const progress: number[] = [];
+
+    const loaded = await createIfcServerGeometryClient("/api/ifc").stream(
+      (batch) => meshes.push(...batch.meshes.map((mesh) => mesh.express_id)),
+      undefined,
+      (fraction) => progress.push(fraction),
+    );
+
+    expect(asked).toEqual(["artifact"]);
+    expect(meshes).toEqual([11, 12, 13]);
+    expect(progress.at(-1)).toBe(1);
+    expect(loaded.maxExpressId).toBe(200_000_000);
+    expect(loaded.result).toMatchObject({
+      cache_key: "stored-key",
+      total_meshes: 3,
+      metadata: { entity_count: 3 },
+    });
+    expect(loaded.site).toEqual({
+      placement: sitePlacement,
+      verticesInSiteFrame: true,
+    });
+    expect(
+      new Uint8Array(vi.mocked(decodeDataModel).mock.calls[0]![0]),
+    ).toEqual(new Uint8Array([9]));
+  });
+
+  it("keeps a browser copy of it, replayed without the server", async () => {
+    const { cache, recordings } = memoryCache();
+    const asked = stubServer({ artifact: stored });
+    const target = { cache, entry: cacheEntry };
+
+    await createIfcServerGeometryClient("/api/ifc", target).stream(
+      () => undefined,
+    );
+    await vi.waitFor(() => expect(recordings.has("asset-1")).toBe(true));
+    const replayed: number[] = [];
+    const reopened = await createIfcServerGeometryClient(
+      "/api/ifc",
+      target,
+    ).stream((batch) =>
+      replayed.push(...batch.meshes.map((mesh) => mesh.express_id)),
+    );
+
+    expect(asked).toEqual(["artifact"]);
+    expect(replayed).toEqual([11, 12, 13]);
+    expect(reopened.site?.verticesInSiteFrame).toBe(true);
+  });
+
+  it("asks for a live parse when the stored processing cannot be served", async () => {
+    const asked = stubServer({
+      artifact: () => new Response(null, { status: 502 }),
+      stream: batchResponse,
+      "data-model": () => new Response(new Uint8Array([9])),
+    });
+
+    const loaded = await createIfcServerGeometryClient("/api/ifc").stream(
+      () => undefined,
+    );
+
+    expect(asked).toEqual(["artifact", "stream", "data-model"]);
+    expect(loaded.result.cache_key).toBe("server-key");
+  });
+
+  it("fails on a stored processing without its end", async () => {
+    stubServer({
+      artifact: () => artifactResponse([["batch", new Uint8Array([11])]], 1),
+    });
+
+    await expect(
+      createIfcServerGeometryClient("/api/ifc").stream(() => undefined),
+    ).rejects.toThrow("incomplet");
+  });
+});
+
 describe("IFC server geometry client", () => {
   it("waits for a pending data model instead of decoding the 202 response", async () => {
     const responses = [
@@ -88,7 +236,7 @@ describe("IFC server geometry client", () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       responses.shift()!,
     );
-    vi.stubGlobal("fetch", fetch);
+    stubLiveServer(fetch);
 
     const loaded = await createIfcServerGeometryClient("/api/ifc").stream(
       () => undefined,
@@ -105,7 +253,7 @@ describe("IFC server geometry client", () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       responses.shift()!,
     );
-    vi.stubGlobal("fetch", fetch);
+    stubLiveServer(fetch);
 
     await expect(
       createIfcServerGeometryClient("/api/ifc").stream(() => undefined),
@@ -119,7 +267,7 @@ describe("IFC server geometry client", () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       responses.shift()!,
     );
-    vi.stubGlobal("fetch", fetch);
+    stubLiveServer(fetch);
 
     const loading = createIfcServerGeometryClient("/api/ifc").stream(
       () => undefined,
@@ -138,7 +286,7 @@ describe("IFC server geometry client", () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       responses.shift()!,
     );
-    vi.stubGlobal("fetch", fetch);
+    stubLiveServer(fetch);
     const target = { cache, entry: cacheEntry };
 
     const first: number[] = [];
@@ -182,7 +330,7 @@ describe("IFC server geometry client", () => {
       dataModel: new ArrayBuffer(0),
       site: null,
     });
-    vi.stubGlobal("fetch", vi.fn());
+    stubLiveServer(vi.fn());
     const groups: number[][] = [];
 
     const loaded = await createIfcServerGeometryClient("/api/ifc", {
@@ -202,10 +350,7 @@ describe("IFC server geometry client", () => {
   it("reports the geometry received from the server and from the browser copy", async () => {
     const { cache, recordings } = memoryCache();
     const responses = [batchResponse(), new Response(new Uint8Array([9]))];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => responses.shift()!),
-    );
+    stubLiveServer(vi.fn(async () => responses.shift()!));
     const target = { cache, entry: cacheEntry };
     const streamed: number[] = [];
     await createIfcServerGeometryClient("/api/ifc", target).stream(
@@ -237,7 +382,7 @@ describe("IFC server geometry client", () => {
       site: null,
     });
     vi.mocked(decodeDataModel).mockRejectedValueOnce(new Error("corrupt"));
-    vi.stubGlobal("fetch", vi.fn());
+    stubLiveServer(vi.fn());
 
     await expect(
       createIfcServerGeometryClient("/api/ifc", {
@@ -254,10 +399,7 @@ describe("IFC server geometry client", () => {
       throw new Error("IndexedDB unavailable");
     };
     const responses = [batchResponse(), new Response(new Uint8Array([9]))];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => responses.shift()!),
-    );
+    stubLiveServer(vi.fn(async () => responses.shift()!));
 
     const loaded = await createIfcServerGeometryClient("/api/ifc", {
       cache,
@@ -283,10 +425,7 @@ describe("IFC server geometry client", () => {
       ),
       new Response(new Uint8Array([9])),
     ];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => responses.shift()!),
-    );
+    stubLiveServer(vi.fn(async () => responses.shift()!));
     const target = { cache, entry: cacheEntry };
 
     const streamed = await createIfcServerGeometryClient(
@@ -306,8 +445,7 @@ describe("IFC server geometry client", () => {
 
   it("reports the site placement of a bake that keeps the world rotation", async () => {
     const site = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 33.5, 1];
-    vi.stubGlobal(
-      "fetch",
+    stubLiveServer(
       vi.fn(
         async () =>
           new Response(
@@ -327,10 +465,7 @@ describe("IFC server geometry client", () => {
   });
 
   it("reports no site when an older server omits it", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => geometryResponse()),
-    );
+    stubLiveServer(vi.fn(async () => geometryResponse()));
     const { site } = await createIfcServerGeometryClient("/api/ifc").stream(
       () => undefined,
     );
@@ -338,8 +473,7 @@ describe("IFC server geometry client", () => {
   });
 
   it("refuses a site-local bake without its site placement", async () => {
-    vi.stubGlobal(
-      "fetch",
+    stubLiveServer(
       vi.fn(
         async () =>
           new Response(

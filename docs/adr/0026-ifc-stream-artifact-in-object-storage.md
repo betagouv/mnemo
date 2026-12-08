@@ -62,8 +62,12 @@ the current object of each asset, and asset and project deletion remove it.
 The job never changes the asset's status: an IFC stays readable from its
 original through the live stream, whatever the job does.
 
-This decision does not yet change how the viewer reads a model, process the
-models uploaded before it, or remove the permanent IFC container.
+The viewer asks an authorized Next.js route for the artifact first, and
+replays it through the pipeline of its browser cache. Without an artifact it
+can read, it asks for a live parse as before.
+
+This decision does not process the models uploaded before it, or remove the
+permanent IFC container.
 
 ## Consequences
 
@@ -76,8 +80,7 @@ models uploaded before it, or remove the permanent IFC container.
   artifact on its disk before uploading it, since object storage needs its
   length. A failed job is not reported to the user while the live stream
   remains the reading path.
-- **Follow-up:** serve the artifact to the viewer with the live stream as a
-  fallback; process existing models and reprocess on a new server release;
+- **Follow-up:** process existing models and reprocess on a new server release;
   report processing on the project page; then scale the permanent IFC
   container to zero.
 
@@ -85,8 +88,8 @@ models uploaded before it, or remove the permanent IFC container.
 
 The one-off processed the 1.2 GB model within 8 GB and wrote a 2.8 GB
 artifact of 4,122 batches to the local bucket, read back frame by frame. A
-browser test uploads a large IFC and reads the artifact produced by the
-real server. Unit and PostgreSQL tests cover the format, the job protocol,
+browser test uploads a large IFC, reads the artifact produced by the real
+server and opens the viewer from it without a live parse. Unit and PostgreSQL tests cover the format, the job protocol,
 the lease guard, deletion and the unchanged asset status.
 
 Revisit if artifacts become a storage cost issue, or if the viewer needs
