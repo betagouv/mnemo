@@ -28,6 +28,9 @@ export type WriteObjectStreamInput = {
   body: AsyncIterable<Uint8Array>;
 };
 
+/** Bytes of an object, both ends included. */
+export type ByteRange = { start: number; end: number };
+
 export interface ObjectStorage {
   createUploadUrl(input: CreateUploadUrlInput): Promise<string>;
   createDownloadUrl(input: CreateDownloadUrlInput): Promise<string>;
@@ -35,7 +38,11 @@ export interface ObjectStorage {
   createInternalDownloadUrl(input: CreateDownloadUrlInput): Promise<string>;
   statObject(objectKey: string): Promise<StoredObject | null>;
   readObject(objectKey: string): Promise<Uint8Array>;
-  readObjectStream(objectKey: string): Promise<AsyncIterable<Uint8Array>>;
+  /** The whole object, or the bytes of `range` only. */
+  readObjectStream(
+    objectKey: string,
+    range?: ByteRange,
+  ): Promise<AsyncIterable<Uint8Array>>;
   writeObject(input: WriteObjectInput): Promise<void>;
   writeObjectStream(input: WriteObjectStreamInput): Promise<void>;
   deleteObject(objectKey: string): Promise<void>;

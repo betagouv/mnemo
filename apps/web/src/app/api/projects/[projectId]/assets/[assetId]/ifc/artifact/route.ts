@@ -10,8 +10,18 @@ export const runtime = "nodejs";
 const notFound = () =>
   Response.json({ error: "IFC artifact not found" }, { status: 404 });
 
+/** One `bytes=start-end` range; anything else asks for the whole artifact. */
+function requestedRange(request: Request) {
+  const match = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get("range") ?? "");
+  if (!match) return undefined;
+  const [start, end] = [Number(match[1]), Number(match[2])];
+  return Number.isSafeInteger(start) && Number.isSafeInteger(end)
+    ? { start, end }
+    : undefined;
+}
+
 export async function GET(
-  _request: Request,
+  request: Request,
   context: RouteContext<"/api/projects/[projectId]/assets/[assetId]/ifc/artifact">,
 ) {
   const params = await context.params;
@@ -27,6 +37,10 @@ export async function GET(
         actor.id,
         projectId.data,
         assetId.data,
+        {
+          range: requestedRange(request),
+          version: request.headers.get("if-match") ?? undefined,
+        },
       )) ?? notFound()
     );
   } catch (error) {

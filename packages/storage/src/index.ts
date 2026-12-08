@@ -13,6 +13,7 @@ export {
   type StoredObject,
   type WriteObjectInput,
   type WriteObjectStreamInput,
+  type ByteRange,
 } from "./object-storage";
 export {
   S3ObjectStorage,

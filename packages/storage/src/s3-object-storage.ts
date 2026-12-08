@@ -11,6 +11,7 @@ import { NodeHttpHandler } from "@smithy/node-http-handler";
 import { Readable } from "node:stream";
 
 import type {
+  ByteRange,
   CreateDownloadUrlInput,
   CreateUploadUrlInput,
   ObjectStorage,
@@ -151,11 +152,13 @@ export class S3ObjectStorage implements ObjectStorage {
 
   async readObjectStream(
     objectKey: string,
+    range?: ByteRange,
   ): Promise<AsyncIterable<Uint8Array>> {
     const result = await this.internalClient.send(
       new GetObjectCommand({
         Bucket: this.options.bucket,
         Key: objectKey,
+        ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}),
       }),
     );
     const body = result.Body;

@@ -1,4 +1,4 @@
-import type { ObjectStorage } from "@mnemo/storage";
+import type { ByteRange, ObjectStorage } from "@mnemo/storage";
 import { describe, expect, it, vi } from "vitest";
 
 import { AssetAccessDeniedError } from "@/server/assets/application/asset-errors";
@@ -10,7 +10,6 @@ const stored: IfcArtifact = {
   format: "ifc-stream-v1",
   objectKey: "projects/p/assets/a/derived/model.ifcstream",
   sizeBytes: 5,
-  batchCount: 2,
 };
 
 function serviceFor(input: {
@@ -21,11 +20,15 @@ function serviceFor(input: {
     input.asset === undefined ? { kind: "ifc", status: "ready" } : input.asset;
   const released = vi.fn();
   const storage = {
-    readObjectStream: vi.fn(async () => ({
+    readObjectStream: vi.fn(async (_key: string, range?: ByteRange) => ({
       async *[Symbol.asyncIterator]() {
         try {
-          yield new Uint8Array([1, 2]);
-          yield new Uint8Array([3, 4, 5]);
+          const bytes = new Uint8Array([1, 2, 3, 4, 5]).subarray(
+            range?.start ?? 0,
+            (range?.end ?? 4) + 1,
+          );
+          yield bytes.subarray(0, 2);
+          yield bytes.subarray(2);
         } finally {
           released();
         }
@@ -48,18 +51,64 @@ const open = (service: IfcArtifactService) =>
   service.open("actor", "project", "asset");
 
 describe("IFC artifact service", () => {
-  it("streams the stored artifact with its length and batch count", async () => {
+  it("streams the stored artifact with its length", async () => {
     const { service, storage } = serviceFor({});
 
     const response = (await open(service))!;
 
-    expect(storage.readObjectStream).toHaveBeenCalledWith(stored.objectKey);
+    expect(storage.readObjectStream).toHaveBeenCalledWith(
+      stored.objectKey,
+      undefined,
+    );
+    expect(response.status).toBe(200);
     expect(response.headers.get("content-length")).toBe("5");
-    expect(response.headers.get("x-mnemo-ifc-batch-count")).toBe("2");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([
       1, 2, 3, 4, 5,
     ]);
+  });
+
+  it("serves a slice of the artifact, cut at its end", async () => {
+    const { service } = serviceFor({});
+
+    const response = (await service.open("actor", "project", "asset", {
+      range: { start: 3, end: 99 },
+    }))!;
+
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-range")).toBe("bytes 3-4/5");
+    expect(response.headers.get("content-length")).toBe("2");
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([4, 5]);
+  });
+
+  it("refuses a slice beyond the artifact", async () => {
+    const { service, storage } = serviceFor({});
+
+    const response = (await service.open("actor", "project", "asset", {
+      range: { start: 5, end: 9 },
+    }))!;
+
+    expect(response.status).toBe(416);
+    expect(storage.readObjectStream).not.toHaveBeenCalled();
+  });
+
+  it("refuses to continue an artifact that was replaced", async () => {
+    const first = serviceFor({});
+    const version = (await open(first.service))!.headers.get("etag")!;
+    const replaced = serviceFor({
+      artifact: { ...stored, objectKey: `${stored.objectKey}.again` },
+    });
+
+    const same = await first.service.open("actor", "project", "asset", {
+      version,
+    });
+    const other = await replaced.service.open("actor", "project", "asset", {
+      version,
+    });
+
+    expect(same?.status).toBe(200);
+    expect(other?.status).toBe(412);
+    expect(replaced.storage.readObjectStream).not.toHaveBeenCalled();
   });
 
   it("releases the object when the reader stops", async () => {
