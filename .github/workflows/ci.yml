@@ -78,6 +78,8 @@ jobs:
       S3_SECRET_KEY: mnemo-local-password
       MNEMO_BACKGROUND_JOBS: "1"
       MNEMO_LOCAL_COPC_BINARY: ${{ github.workspace }}/apps/processing-worker/dist/process-point-cloud-once.js
+      MNEMO_LOCAL_IFC_ONE_OFF: ${{ github.workspace }}/apps/processing-worker/dist/process-ifc-once.js
+      IFC_SERVER_BINARY: ${{ github.workspace }}/infrastructure/scalingo-ifc-rust/bin/ifc-lite-server
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -89,6 +91,8 @@ jobs:
       - run: pnpm db:migrate
       # The IFC server processes the models above the browser limit.
       - run: docker compose --env-file .env.local.example up -d minio create-bucket ifc-lite-server
+      # The IFC one-off runs the pinned server beside the built entry point.
+      - run: node infrastructure/scalingo-ifc-rust/scripts/install-server.mjs
       - run: pnpm --filter @mnemo/web exec playwright install --with-deps chromium
       - run: pnpm build
       - run: pnpm test:e2e

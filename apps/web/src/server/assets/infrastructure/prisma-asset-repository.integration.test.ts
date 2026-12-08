@@ -67,13 +67,15 @@ describe("PrismaAssetRepository", () => {
       repository.findForActor(actorId, projectId, assetId),
     ).resolves.toMatchObject({ role: "owner", asset: pending });
 
-    const completed = await repository.completeUpload(assetId, new Date());
+    const completed = await repository.completeUpload(assetId, new Date(), {
+      processIfc: false,
+    });
     expect(completed.status).toBe("ready");
     const jobs = await database.db.processing_jobs.findMany({
       where: { asset_id: assetId },
     });
     expect(jobs).toEqual([]);
-    await repository.completeUpload(assetId, new Date());
+    await repository.completeUpload(assetId, new Date(), { processIfc: false });
     await expect(
       database.db.processing_jobs.count({ where: { asset_id: assetId } }),
     ).resolves.toBe(0);
@@ -91,6 +93,70 @@ describe("PrismaAssetRepository", () => {
       object_keys: [objectKey],
     });
   });
+  it("queues one job for a server-processed IFC and deletes its artifact with it", async () => {
+    const repository = new PrismaAssetRepository(database.db);
+    const id = randomUUID();
+    const objectKey = `projects/${projectId}/assets/${id}/original.ifc`;
+    const artifactKey = `projects/${projectId}/assets/${id}/derived/model.ifcstream`;
+    await repository.createPending({
+      id,
+      projectId,
+      kind: "ifc",
+      originalFileName: "large.ifc",
+      mediaType: "application/x-step",
+      sizeBytes: 42,
+      originalObjectKey: objectKey,
+      uploadExpiresAt: new Date(Date.now() + 60_000),
+      createdBy: actorId,
+    });
+
+    const completed = await repository.completeUpload(id, new Date(), {
+      processIfc: true,
+    });
+    await repository.completeUpload(id, new Date(), { processIfc: true });
+    expect(completed.status).toBe("ready");
+    await expect(
+      database.db.processing_jobs.findMany({
+        where: { asset_id: id },
+        select: { type: true, status: true },
+      }),
+    ).resolves.toEqual([{ type: "process_ifc", status: "queued" }]);
+    // The job of an IFC is not a conversion the project page reports.
+    await expect(
+      repository.listForActor(actorId, projectId),
+    ).resolves.toContainEqual(
+      expect.objectContaining({
+        id,
+        status: "ready",
+        processingProgress: null,
+      }),
+    );
+
+    await database.db.ifc_processing_results.create({
+      data: {
+        asset_id: id,
+        format: "ifc-stream-v1",
+        processor: "ifc-lite-server",
+        processor_version: "test",
+        object_key: artifactKey,
+        size_bytes: 12n,
+        batch_count: 1,
+        mesh_count: 1n,
+        processed_at: new Date(),
+      },
+    });
+    await repository.requestDeletion(id, new Date());
+    try {
+      await expect(
+        database.db.deletion_jobs.findFirst({ where: { resource_id: id } }),
+      ).resolves.toMatchObject({ object_keys: [objectKey, artifactKey] });
+    } finally {
+      await database.db.deletion_jobs.deleteMany({
+        where: { resource_id: id },
+      });
+    }
+  });
+
   it("returns only authorized current processing progress and clears it from terminal assets", async () => {
     const id = randomUUID();
     await database.db.assets.create({

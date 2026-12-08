@@ -70,3 +70,5 @@ same change as a new record.
 | [0024](0024-ifc-lite-server-from-fork.md) | IFC-Lite server built from the Mnemo fork | Proposed |
 
 | [0025](0025-georeferenced-point-clouds-in-project-frame.md) | Georeferenced point clouds in the project frame | Proposed |
+
+| [0026](0026-ifc-stream-artifact-in-object-storage.md) | Server processing of an IFC kept in object storage | Proposed |

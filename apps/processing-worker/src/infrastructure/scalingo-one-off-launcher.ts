@@ -1,8 +1,4 @@
-import type { RemotePointCloudLauncher } from "../application/process-remote-point-cloud-asset";
-import {
-  remotePointCloudJobSchema,
-  type RemotePointCloudJob,
-} from "../application/remote-point-cloud-protocol";
+import type { OneOff, OneOffLauncher } from "../application/one-off";
 
 export type ScalingoLauncherOptions = {
   apiToken: string;
@@ -12,7 +8,7 @@ export type ScalingoLauncherOptions = {
   fetchImpl?: typeof fetch;
 };
 
-export class ScalingoPointCloudJobLauncher implements RemotePointCloudLauncher {
+export class ScalingoOneOffLauncher implements OneOffLauncher {
   private readonly fetchImpl: typeof fetch;
   private bearerToken?: { value: string; validUntil: number };
 
@@ -20,8 +16,7 @@ export class ScalingoPointCloudJobLauncher implements RemotePointCloudLauncher {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  async launch(job: RemotePointCloudJob) {
-    const validated = remotePointCloudJobSchema.parse(job);
+  async launch(oneOff: OneOff) {
     const bearerToken = await this.getBearerToken();
     const response = await this.fetchImpl(
       `https://api.${this.options.region}.scalingo.com/v1/apps/${encodeURIComponent(this.options.app)}/run`,
@@ -33,8 +28,8 @@ export class ScalingoPointCloudJobLauncher implements RemotePointCloudLauncher {
           Authorization: `Bearer ${bearerToken}`,
         },
         body: JSON.stringify({
-          command: "node dist/process-point-cloud-once.js",
-          env: { MNEMO_POINT_CLOUD_JOB: JSON.stringify(validated) },
+          command: `node dist/${oneOff.script}`,
+          env: { [oneOff.jobVariable]: JSON.stringify(oneOff.job) },
           size: this.options.size,
           detached: true,
         }),

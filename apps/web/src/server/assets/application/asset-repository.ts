@@ -33,6 +33,11 @@ export interface AssetRepository {
     assetId: string,
   ): Promise<({ asset: AssetForActor } & ProjectAccess) | undefined>;
   createPending(input: PendingAsset): Promise<AssetForActor>;
-  completeUpload(assetId: string, uploadedAt: Date): Promise<AssetForActor>;
+  /** `processIfc` queues the server processing of an IFC original. */
+  completeUpload(
+    assetId: string,
+    uploadedAt: Date,
+    options: { processIfc: boolean },
+  ): Promise<AssetForActor>;
   requestDeletion(assetId: string, requestedAt: Date): Promise<void>;
 }
