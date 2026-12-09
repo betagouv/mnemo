@@ -13,8 +13,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@ifc-lite/pointcloud": "0.12.0",
-    "@ifc-lite/renderer": "6.4.0"
+    "@ifc-lite/pointcloud": "0.16.0",
+    "@ifc-lite/renderer": "9.0.0"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
