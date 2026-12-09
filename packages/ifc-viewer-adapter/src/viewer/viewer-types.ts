@@ -1,3 +1,4 @@
+import type { DisplayHistorySnapshot } from "./display-history";
 import type { GeometryProcessor } from "@ifc-lite/geometry";
 import type { IfcDataStore, IfcParser } from "@ifc-lite/parser";
 import type { Renderer, SectionPlaneAxis } from "@ifc-lite/renderer";
@@ -55,6 +56,8 @@ export type IfcViewerSnapshot = {
   pointClouds: PointCloudSnapshot[];
   pointCloudOptions: PointCloudOptionsSnapshot;
   north: SceneNorth;
+  /** Labels of the display changes that can be undone and redone. */
+  history: DisplayHistorySnapshot;
 };
 
 export type IfcModelSnapshot = {

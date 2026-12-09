@@ -11,6 +11,25 @@ type BimLayerModel = {
   meshIds: Set<number>;
 };
 
+export type BimLayerState = {
+  modes: ReadonlyMap<string, LayerVisibility>;
+  /** What the modes hide or fade in the scene. */
+  hiddenIds: ReadonlySet<number>;
+  fadedIds: ReadonlySet<number>;
+};
+
+/** Whether two states display the same elements in the same way. */
+export function sameLayerEffect(left: BimLayerState, right: BimLayerState) {
+  return (
+    sameIds(left.hiddenIds, right.hiddenIds) &&
+    sameIds(left.fadedIds, right.fadedIds)
+  );
+}
+
+function sameIds(left: ReadonlySet<number>, right: ReadonlySet<number>) {
+  return left.size === right.size && [...left].every((id) => right.has(id));
+}
+
 /** Resolves inherited model/storey/class/element visibility for rendering. */
 export class BimLayerVisibility {
   private readonly modes = new Map<string, LayerVisibility>();
@@ -26,6 +45,21 @@ export class BimLayerVisibility {
 
   reset() {
     this.modes.clear();
+    this.rebuild();
+  }
+
+  /** The visibility set by the user and its effect, to restore it later. */
+  capture(): BimLayerState {
+    return {
+      modes: new Map(this.modes),
+      hiddenIds: new Set(this.hiddenIds),
+      fadedIds: new Set(this.fadedIds),
+    };
+  }
+
+  restore({ modes }: BimLayerState) {
+    this.modes.clear();
+    for (const [key, mode] of modes) this.modes.set(key, mode);
     this.rebuild();
   }
 

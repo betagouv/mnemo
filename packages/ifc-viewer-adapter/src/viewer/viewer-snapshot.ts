@@ -2,6 +2,7 @@ import { DEFAULT_ISOLATION_CONTEXT_OPACITY } from "@mnemo/contracts/bim-filters"
 import type { IfcViewerSnapshot } from "./viewer-types";
 import { projectNorth } from "../frame/scene-north";
 import { createEmptySectionSnapshot } from "../section/section-controller";
+import { emptyDisplayHistory } from "./display-history";
 
 export function createEmptyViewerSnapshot(): IfcViewerSnapshot {
   return {
@@ -32,5 +33,6 @@ export function createEmptyViewerSnapshot(): IfcViewerSnapshot {
     pointClouds: [],
     pointCloudOptions: { pointSize: 2 },
     north: projectNorth,
+    history: emptyDisplayHistory,
   };
 }

@@ -18,7 +18,8 @@ import {
 } from "@/features/measure-scene";
 import { useRef, useState, type CSSProperties } from "react";
 
-import { useViewerFeedback } from "../model/use-viewer-feedback";
+import { useViewerReset } from "../model/use-viewer-reset";
+import { useViewerHistoryShortcuts } from "../model/use-viewer-history";
 import {
   BimFilterPanel,
   type BimFilterControls,
@@ -59,7 +60,6 @@ import styles from "./ifc-viewer.module.css";
 import { ProjectLayers } from "./project-layers";
 import { ViewCube } from "./view-cube";
 import { ViewerActiveModifiers } from "./viewer-active-modifiers";
-import { ViewerActionMessage } from "./viewer-action-message";
 import { ViewerSelection } from "./viewer-selection";
 import { ViewerSidePanel } from "./viewer-side-panel";
 import { ViewerToolBar } from "./viewer-tool-bar";
@@ -139,6 +139,19 @@ export function ProjectViewer({
     pointCloudSources,
     projectId,
   });
+  useViewerHistoryShortcuts(getViewer);
+  /** Showing or hiding a survey is a display change that can be undone. */
+  const showPointCloud = (assetId: string, visible: boolean) => {
+    const fileName =
+      pointCloudSources.find((source) => source.assetId === assetId)
+        ?.fileName ?? "un relevé";
+    setPointCloudVisible(assetId, visible);
+    getViewer()?.recordDisplayChange({
+      label: `${visible ? "Afficher" : "Masquer"} ${fileName}`,
+      undo: () => setPointCloudVisible(assetId, !visible),
+      redo: () => setPointCloudVisible(assetId, visible),
+    });
+  };
   const floorPlans = useFloorPlans(getViewer, projectId, initialFloorPlans);
   const [activeFilterGroupCount, setActiveFilterGroupCount] = useState(0);
   const bimFilterControls = useRef<BimFilterControls>(null);
@@ -202,14 +215,10 @@ export function ProjectViewer({
         }) ?? 0) > 0,
     );
   const activeModifiers = getActiveViewerModifiers(snapshot, visibilityChanged);
-  const {
-    feedback,
-    dismiss: dismissFeedback,
-    reset: resetModifier,
-  } = useViewerFeedback(
+  const resetModifier = useViewerReset(
     getViewer,
     hiddenPointCloudIds,
-    setPointCloudVisible,
+    showPointCloud,
     () => bimFilterControls.current?.resetVisuals() ?? null,
   );
 
@@ -263,7 +272,7 @@ export function ProjectViewer({
             onPointSizeChange={(pointSize) =>
               controllerRef.current?.setPointCloudPointSize(pointSize)
             }
-            onPointCloudVisibilityChange={setPointCloudVisible}
+            onPointCloudVisibilityChange={showPointCloud}
             pointBudget={pointBudget}
             pointCloudConfigurations={pointCloudConfigurations}
             pointCloudFailures={pointCloudFailures}
@@ -466,8 +475,6 @@ export function ProjectViewer({
             openPanel(modifier.panel, modifier.group, trigger)
           }
         />
-
-        <ViewerActionMessage feedback={feedback} onDismiss={dismissFeedback} />
       </section>
 
       <ViewerToolBar
@@ -477,6 +484,9 @@ export function ProjectViewer({
         sectionActive={snapshot.section.active !== null}
         bcfTopicCount={bcfTopicCount}
         canReadBcf={bcfPermissions.read}
+        history={snapshot.history}
+        onUndo={() => getViewer()?.undoDisplay()}
+        onRedo={() => getViewer()?.redoDisplay()}
         onSelect={togglePanel}
         rootRef={toolBarRef}
       />

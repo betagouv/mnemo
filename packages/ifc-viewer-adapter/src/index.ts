@@ -23,6 +23,7 @@ export {
   type ViewerProjectionMode,
 } from "./viewer/viewer-controller";
 export type { PointCloudTransform } from "@mnemo/point-cloud-viewer-adapter";
+export type { DisplayChange } from "./viewer/display-history";
 export { createEmptyViewerSnapshot } from "./viewer/viewer-snapshot";
 export {
   pruneIfcModelCache,

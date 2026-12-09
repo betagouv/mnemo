@@ -164,12 +164,17 @@ test("persists named filter groups, duplicates and independent activation", asyn
       .click();
     await expect(parent).not.toBeChecked();
     await expect(filterBadge).toHaveCount(0);
-    await page.getByRole("button", { name: "Annuler", exact: true }).click();
+    // The display history undoes and redoes the removal.
+    await page.keyboard.press("Control+z");
     await expect(parent).toBeChecked();
     await expect(filterBadge).toHaveText("1");
     await expect(
       page.getByRole("button", { name: "Retirer 1 filtre actif", exact: true }),
     ).toBeVisible();
+    await page.keyboard.press("Control+y");
+    await expect(parent).not.toBeChecked();
+    await page.keyboard.press("Control+z");
+    await expect(parent).toBeChecked();
     await toggle(parent);
     await expect(
       page.getByRole("button", { name: "Retirer 1 filtre actif", exact: true }),
@@ -485,9 +490,6 @@ test("persists named filter groups, duplicates and independent activation", asyn
       .getByRole("button", { name: /^Modifier/ })
       .click();
     while (await notifications.count()) await notifications.first().click();
-    await page
-      .getByRole("button", { name: "Fermer le message", exact: true })
-      .click();
     await page.setViewportSize({ width: 390, height: 844 });
     const selectedClasses = structure.getByRole("list", {
       name: "Sélection de Classes IFC",
