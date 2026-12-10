@@ -1,17 +1,23 @@
 import { spawn } from "node:child_process";
 
-import type { OneOff, OneOffLauncher } from "../application/one-off";
+import {
+  oneOffKinds,
+  type OneOff,
+  type OneOffKind,
+  type OneOffLauncher,
+} from "../application/one-off";
 
 /** A built entry point to run with Node instead of the Compose image. */
-const bundledScriptVariables: Record<OneOff["script"], string> = {
-  "process-point-cloud-once.js": "MNEMO_LOCAL_COPC_BINARY",
-  "process-ifc-once.js": "MNEMO_LOCAL_IFC_ONE_OFF",
+const bundledScriptVariables: Record<OneOffKind, string> = {
+  pointCloud: "MNEMO_LOCAL_COPC_BINARY",
+  ifc: "MNEMO_LOCAL_IFC_ONE_OFF",
 };
 
 /** Runs a one-off on the development machine and waits for it to end. */
 export class LocalOneOffLauncher implements OneOffLauncher {
-  async launch(oneOff: OneOff) {
-    const bundled = process.env[bundledScriptVariables[oneOff.script]];
+  async launch({ kind, job }: OneOff) {
+    const { script, jobVariable } = oneOffKinds[kind];
+    const bundled = process.env[bundledScriptVariables[kind]];
     const [command, args] = bundled
       ? ["node", [bundled]]
       : [
@@ -24,10 +30,10 @@ export class LocalOneOffLauncher implements OneOffLauncher {
             "--rm",
             "--no-deps",
             "-e",
-            oneOff.jobVariable,
+            jobVariable,
             "processing-worker",
             "node",
-            `dist/${oneOff.script}`,
+            `dist/${script}`,
           ],
         ];
     await new Promise<void>((resolve, reject) => {
@@ -35,7 +41,7 @@ export class LocalOneOffLauncher implements OneOffLauncher {
         cwd: process.env.MNEMO_REPO_ROOT ?? process.cwd(),
         env: {
           ...process.env,
-          [oneOff.jobVariable]: JSON.stringify(oneOff.job),
+          [jobVariable]: JSON.stringify(job),
         },
         stdio: "inherit",
       });
