@@ -1,10 +1,18 @@
 import type { MeshData } from "@ifc-lite/geometry";
 import type { FederationRegistry, Renderer } from "@ifc-lite/renderer";
 
+import {
+  instancedEntityIds,
+  instancedShards,
+  type ModelInstances,
+  type RigidMove,
+} from "./instanced-shapes";
+
 /** One model's meshes in the shared scene, under their federated IDs. */
 export class FederatedMeshes {
   readonly ids = new Set<number>();
   private offset: number | null = null;
+  private instanced = false;
 
   constructor(
     private readonly scene: {
@@ -32,6 +40,19 @@ export class FederatedMeshes {
     this.scene.renderer.requestRender();
   }
 
+  /** Add the model's repeated shapes, which the GPU draws once per occurrence. */
+  addInstances(instances: ModelInstances, move: RigidMove) {
+    const device = this.scene.renderer.getGPUDevice();
+    if (!device || !instances.occurrences.length) return;
+    const offset = this.reservedOffset();
+    const scene = this.scene.renderer.getScene();
+    for (const shard of instancedShards(instances, offset, move))
+      scene.addInstancedShard(device, shard, this.modelIndex);
+    for (const id of instancedEntityIds(instances, offset)) this.ids.add(id);
+    this.instanced = true;
+    this.scene.renderer.requestRender();
+  }
+
   /** Take this model's meshes out of the scene, keeping its ID range. */
   withdraw() {
     const { renderer } = this.scene;
@@ -53,8 +74,9 @@ export class FederatedMeshes {
   }
 
   discard() {
-    if (this.ids.size)
-      this.scene.renderer.getScene().removeMeshesForEntities(this.ids);
+    const scene = this.scene.renderer.getScene();
+    if (this.ids.size) scene.removeMeshesForEntities(this.ids);
+    if (this.instanced) scene.removeInstancedTemplatesForModel(this.modelIndex);
     if (this.offset !== null)
       this.scene.federation.unregisterModel(this.assetId);
   }

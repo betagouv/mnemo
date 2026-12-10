@@ -2,6 +2,16 @@ packages:
   - apps/*
   - packages/*
 
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+onlyBuiltDependencies:
+  - "@prisma/engines"
+  - "@parcel/watcher"
+  - esbuild
+  - prisma
+
 overrides:
   # Footprint optimization, pinned to the published fork archive (ADR 0019).
   "@ifc-lite/wasm": https://github.com/boehm-e/ifc-lite/releases/download/wasm-v16.0.0-mnemo.1/ifc-lite-wasm-16.0.0-mnemo.1.tgz
@@ -13,13 +23,5 @@ overrides:
   undici: 7.30.1
   uuid: 11.1.1
   vite: 8.2.4
-
-ignoredBuiltDependencies:
-  - sharp
-  - unrs-resolver
-
-onlyBuiltDependencies:
-  - "@prisma/engines"
-  - "@parcel/watcher"
-  - esbuild
-  - prisma
+patchedDependencies:
+  '@ifc-lite/server-client@6.2.2': patches/@ifc-lite__server-client@6.2.2.patch

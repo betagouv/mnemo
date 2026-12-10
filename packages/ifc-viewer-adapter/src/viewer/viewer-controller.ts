@@ -46,6 +46,7 @@ import {
 } from "./point-cloud-layers";
 import { switchProjectionAtVisibleSurface } from "./projection-switch";
 import { SceneInteractions } from "./scene-interactions";
+import { entityBounds } from "./entity-bounds";
 import { StableIdSet } from "./stable-id-set";
 import { SectionController } from "../section/section-controller";
 import { createDefaultRuntime } from "./viewer-runtime";
@@ -741,7 +742,7 @@ export class IfcViewerController {
     const max = { x: -Infinity, y: -Infinity, z: -Infinity };
     let found = false;
     for (const id of model.meshIds) {
-      const bounds = this.renderer.getScene().getEntityBoundingBox(id);
+      const bounds = entityBounds(this.renderer.getScene(), id);
       if (!bounds) continue;
       found = true;
       for (const axis of ["x", "y", "z"] as const) {
@@ -1174,6 +1175,9 @@ export class IfcViewerController {
       ]);
 
       if (this.disposed) return;
+      // Before any geometry: repeated shapes are then culled per occurrence on
+      // the GPU (out of view, too small, hidden) instead of drawn per template.
+      this.renderer.setGpuInstancing(true);
 
       this.resizeObserver = this.runtime.createResizeObserver(() => {
         if (this.disposed) return;
@@ -1311,7 +1315,7 @@ export class IfcViewerController {
     if (surface) return surface;
     // IFC-Lite can omit the surface point when large models use its CPU pick
     // fallback. Their retained entity bounds still provide an object pivot.
-    const bounds = this.renderer.getScene().getEntityBoundingBox(globalId);
+    const bounds = entityBounds(this.renderer.getScene(), globalId);
     return bounds
       ? {
           x: (bounds.min.x + bounds.max.x) / 2,

@@ -8,6 +8,11 @@ import type { FederationRegistry, Renderer } from "@ifc-lite/renderer";
 
 import type { IfcBimIndex } from "./bim-index";
 import { FederatedMeshes } from "./federated-meshes";
+import {
+  instanceAnchors,
+  placementMove,
+  type ModelInstances,
+} from "./instanced-shapes";
 import { classifyIfcGeoreferencing } from "../frame/georeferencing";
 import {
   readBrowserIfc,
@@ -15,7 +20,7 @@ import {
   type IfcContent,
   type IfcReadSession,
 } from "./ifc-engines";
-import type { ModelAlignment } from "../frame/model-alignment";
+import type { ModelAlignment, ModelAnchor } from "../frame/model-alignment";
 import type { ProjectFrame } from "../frame/project-frame";
 import {
   createScenePlacement,
@@ -163,6 +168,8 @@ export class IfcModelLoader {
         !this.sceneOrigin &&
         this.host.projectFrame.keepsAuthoredCoordinates(input.assetId);
       const authored: MeshData[] = [];
+      // Repeated shapes wait for the placement and enter the scene once.
+      const instances: ModelInstances = { templates: [], occurrences: [] };
       const content = await this.read(input, {
         signal,
         onProcessing: () => {
@@ -185,11 +192,18 @@ export class IfcModelLoader {
           this.countMeshes(input.assetId, batch.length);
           if (progressive) meshes.add(batch);
         },
+        onInstances: ({ templates, occurrences }) => {
+          if (signal.aborted) return;
+          for (const template of templates) instances.templates.push(template);
+          for (const occurrence of occurrences)
+            instances.occurrences.push(occurrence);
+          this.countMeshes(input.assetId, occurrences.length);
+        },
       });
       const placed = await this.position(
         input.assetId,
         content,
-        authored,
+        [...authored, ...instanceAnchors(instances.occurrences)],
         signal,
       );
       // A model shown as it streamed may still have to move: the server reveals
@@ -203,6 +217,7 @@ export class IfcModelLoader {
           await nextTask();
           signal.throwIfAborted();
         }
+      meshes.addInstances(instances, placementMove(placed.placement.place));
       this.sceneOrigin = placed.origin;
       await this.consolidateScene(signal);
       this.publish(input.assetId, content, meshes, placed);
@@ -245,7 +260,7 @@ export class IfcModelLoader {
   private async position(
     assetId: string,
     { georeference, lengthUnitScale, bakedFrame, siteHeight }: IfcContent,
-    meshes: readonly MeshData[],
+    meshes: readonly ModelAnchor[],
     signal: AbortSignal,
   ): Promise<PlacedModel & { origin: SpatialFrameOffset }> {
     const { transform, issues } = await this.host.projectFrame.position({

@@ -17,6 +17,11 @@ export type IfcServerRecording = {
   metadata: ParquetStreamResult["metadata"];
   /** The IfcSite placement the server reported, if any. */
   site: ServerSite | null;
+  /**
+   * Whether the batches share shapes, as the stored processing writes them:
+   * each then starts with where its rows begin and is read after the others.
+   */
+  sharedShapes: boolean;
   dataModel: ArrayBuffer;
 };
 
@@ -71,7 +76,7 @@ const databaseVersion = 2;
 const entryStore = "entries";
 const partStore = "parts";
 /** Bump when the recording changes shape or older recordings must be discarded. */
-const ifcRecordingFormat = 5;
+const ifcRecordingFormat = 6;
 /** Free space kept after a write, so that the origin never runs out. */
 export const ifcCacheQuotaHeadroomBytes = 128 * 1024 ** 2;
 

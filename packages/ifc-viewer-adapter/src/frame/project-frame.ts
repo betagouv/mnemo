@@ -23,6 +23,7 @@ import {
   mapFrame,
   mapPosition,
   modelCenter,
+  type ModelAnchor,
   sameLabel,
   type IfcPositioningIssue,
   type ModelAlignment,
@@ -45,7 +46,7 @@ type PositionInput = {
   lengthUnitScale: number | undefined;
   bakedFrame: BakedFrame;
   siteHeight: number | null;
-  meshes: readonly MeshData[];
+  meshes: readonly ModelAnchor[];
 };
 
 function missingReference({

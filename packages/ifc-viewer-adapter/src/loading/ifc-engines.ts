@@ -19,6 +19,7 @@ import {
   fromServerGeoreferencing,
   type IfcGeoreference,
 } from "../frame/georeferencing";
+import type { ModelInstances } from "./instanced-shapes";
 import { createServerDataStore } from "./server-data-store";
 import { readSiteHeight } from "./site-height";
 import {
@@ -54,6 +55,8 @@ export type IfcReadSession = {
   /** Called once, before the first meshes. */
   reserveIds: (maxExpressId: number) => void;
   onMeshes: (meshes: MeshData[]) => void;
+  /** Repeated shapes of a server-processed model, kept shared to draw them as instances. */
+  onInstances?: (instances: ModelInstances) => void;
 };
 
 type BrowserEngine = {
@@ -73,7 +76,10 @@ export async function readServerIfc(
   session.reserveIds(serverReservedIds);
   session.onProcessing();
   const { dataModel, maxExpressId, result, site } = await client.stream(
-    (batch) => session.onMeshes(toBrowserMeshBatch(batch.meshes)),
+    (batch) => {
+      session.onMeshes(toBrowserMeshBatch(batch.meshes));
+      if (batch.occurrences.length) session.onInstances?.(batch);
+    },
     session.signal,
     (fraction) => session.onScenePercent(Math.floor(fraction * 100)),
   );

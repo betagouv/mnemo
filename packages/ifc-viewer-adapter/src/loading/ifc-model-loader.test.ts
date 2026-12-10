@@ -66,7 +66,7 @@ function createLoader(reference: ProjectMapReference | null = null) {
       createServerClient: (assetId, cacheEntry) => ({
         async stream(onBatch) {
           cacheEntries.push(cacheEntry);
-          onBatch({ meshes: [mesh()], batch_number: 0, decode_time_ms: 0 });
+          onBatch({ meshes: [mesh()], templates: [], occurrences: [] });
           const placement = placements.get(assetId)!;
           if (placement instanceof Error) throw placement;
           return {

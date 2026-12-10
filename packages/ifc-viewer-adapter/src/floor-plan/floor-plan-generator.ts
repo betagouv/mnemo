@@ -119,10 +119,11 @@ export class FloorPlanGenerator {
     let sliceStarted = performance.now();
     for (const id of model.meshIds) {
       signal.throwIfAborted();
-      const pieces =
-        scene.getMeshDataPieces(id, model.modelIndex) ??
-        scene.getInstancedMeshDataPieces(id) ??
-        [];
+      // An element may be drawn as meshes, as instances of a repeated shape, or both.
+      const pieces = [
+        ...(scene.getMeshDataPieces(id, model.modelIndex) ?? []),
+        ...(scene.getInstancedMeshDataPieces(id) ?? []),
+      ];
       for (const mesh of pieces)
         if (intersectsFloorPlan(mesh, elevation)) meshes.add(mesh);
       if (performance.now() - sliceStarted > 8) {

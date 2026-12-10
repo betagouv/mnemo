@@ -4,6 +4,7 @@ import {
   type MeshData,
 } from "@ifc-lite/server-client";
 import {
+  ifcStreamBatchBases,
   ifcStreamFrameHeader,
   ifcStreamHeader,
   type IfcStreamFrameKind,
@@ -21,12 +22,28 @@ vi.mock("@ifc-lite/server-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@ifc-lite/server-client")>()),
   decodeDataModel: vi.fn(async () => ({}) as DataModel),
   // Each test batch holds the express IDs of its meshes.
-  decodeParquetGeometry: vi.fn(async (bytes: ArrayBuffer) =>
-    [...new Uint8Array(bytes)].map(
-      (expressId) => ({ express_id: expressId }) as MeshData,
-    ),
-  ),
+  decodeParquetGeometry: vi.fn(async (bytes: ArrayBuffer) => meshesOf(bytes)),
+  decodeCrossBatchShapes: vi.fn(async (bytes: ArrayBuffer) => ({
+    meshes: meshesOf(bytes),
+    shapes: [],
+  })),
 }));
+
+const meshesOf = (bytes: ArrayBuffer) =>
+  [...new Uint8Array(bytes)].map(
+    (expressId) => ({ express_id: expressId }) as MeshData,
+  );
+
+/** A batch of the stored processing: where its rows start, then its Parquet bytes. */
+const storedBatch = (
+  ...expressIds: number[]
+): [IfcStreamFrameKind, Uint8Array] => [
+  "batch",
+  new Uint8Array([
+    ...ifcStreamBatchBases({ vertexBase: 0, indexBase: 0 }),
+    ...expressIds,
+  ]),
+];
 
 const streamBody = [
   'data: {"type":"start","cache_key":"test-cache"}',
@@ -171,8 +188,8 @@ function batchResponse() {
 
 describe("IFC server geometry client with a stored processing", () => {
   const frames: Array<[IfcStreamFrameKind, Uint8Array]> = [
-    ["batch", new Uint8Array([11, 12])],
-    ["batch", new Uint8Array([13])],
+    storedBatch(11, 12),
+    storedBatch(13),
     summaryFrame(2),
     ["dataModel", new Uint8Array([9])],
   ];
@@ -300,7 +317,7 @@ describe("IFC server geometry client with a stored processing", () => {
 
   it("fails on a stored processing without its end", async () => {
     stubServer({
-      artifact: artifactRoute([["batch", new Uint8Array([11])]]),
+      artifact: artifactRoute([storedBatch(11)]),
     });
 
     await expect(
@@ -402,6 +419,7 @@ describe("IFC server geometry client", () => {
   it("hands the small recorded batches to the scene in groups", async () => {
     const { cache, recordings } = memoryCache();
     recordings.set("asset-1", {
+      sharedShapes: false,
       maxExpressId: 200,
       cacheKey: "server-key",
       stats: {} as IfcServerRecording["stats"],
@@ -456,6 +474,7 @@ describe("IFC server geometry client", () => {
   it("drops an unreadable copy so that a retry asks the server", async () => {
     const { cache, recordings } = memoryCache();
     recordings.set("asset-1", {
+      sharedShapes: false,
       maxExpressId: 1,
       cacheKey: "server-key",
       stats: {} as IfcServerRecording["stats"],

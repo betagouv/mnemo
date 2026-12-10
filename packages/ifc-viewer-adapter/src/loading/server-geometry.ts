@@ -1,6 +1,7 @@
 import type { MeshData as BrowserMeshData } from "@ifc-lite/geometry";
 import {
   ifcStreamSummarySchema,
+  readIfcStreamBatch,
   readIfcStreamFrames,
   type IfcStreamSummary,
 } from "@mnemo/contracts/ifc-stream";
@@ -8,7 +9,6 @@ import {
   decodeDataModel,
   type DataModel,
   type MeshData as ServerMeshData,
-  type ParquetBatch,
   type ParquetStreamResult,
 } from "@ifc-lite/server-client";
 import type {
@@ -23,11 +23,15 @@ import {
   createParquetGeometryDecoder,
   type ParquetGeometryDecoder,
 } from "./parquet-geometry-decoder";
+import type { DecodedSharedBatch } from "./shared-shape-batches";
 import { nextTask, readBytes, readChunks, withStallLimit } from "./transfer";
+
+/** Decoded geometry handed to the scene: meshes, and shapes to draw as instances. */
+export type GeometryBatch = DecodedSharedBatch;
 
 export type IfcServerGeometryClient = {
   stream(
-    onBatch: (batch: ParquetBatch) => void,
+    onBatch: (batch: GeometryBatch) => void,
     signal?: AbortSignal,
     /** Share of the geometry delivered so far, from 0 to 1. */
     onProgress?: (fraction: number) => void,
@@ -96,32 +100,29 @@ const decodeAhead = 16;
  */
 function createBatchPipeline(
   decoder: ParquetGeometryDecoder,
-  onBatch: (batch: ParquetBatch) => void,
+  onBatch: (batch: GeometryBatch) => void,
   signal?: AbortSignal,
   onGroup?: (consumedBatches: number) => void,
 ) {
-  const decoding: Promise<ServerMeshData[]>[] = [];
+  const decoding: Promise<GeometryBatch>[] = [];
   let consumed = 0;
   let totalMeshes = 0;
-  let batchNumber = 0;
-  let pending: ServerMeshData[] = [];
+  let pending = emptyBatch();
   let sliceStart = performance.now();
   const flush = () => {
-    if (!pending.length) return;
-    onBatch({
-      meshes: pending,
-      batch_number: batchNumber++,
-      decode_time_ms: 0,
-    });
-    pending = [];
+    if (pending.meshes.length || pending.occurrences.length) onBatch(pending);
+    pending = emptyBatch();
     onGroup?.(consumed);
   };
   const takeOne = async () => {
-    const meshes = await decoding.shift()!;
+    const batch = await decoding.shift()!;
     signal?.throwIfAborted();
     consumed += 1;
-    totalMeshes += meshes.length;
-    for (const mesh of meshes) pending.push(mesh);
+    totalMeshes += batch.meshes.length + batch.occurrences.length;
+    for (const mesh of batch.meshes) pending.meshes.push(mesh);
+    for (const template of batch.templates) pending.templates.push(template);
+    for (const occurrence of batch.occurrences)
+      pending.occurrences.push(occurrence);
     if (performance.now() - sliceStart < sliceMs) return;
     flush();
     // Leave room for rendering and cancellation between groups.
@@ -129,9 +130,19 @@ function createBatchPipeline(
     sliceStart = performance.now();
   };
   return {
-    /** Queue a batch; waits only when too many are already being decoded. */
-    async push(bytes: ArrayBuffer) {
-      decoding.push(decoder.decode(bytes));
+    /**
+     * Queue a batch; waits only when too many are already being decoded.
+     * `sharedShapes` tells a batch that builds on the ones before it, written
+     * as in the stored processing, from one the server sent to be read alone.
+     */
+    async push(bytes: ArrayBuffer, sharedShapes: boolean) {
+      decoding.push(
+        sharedShapes
+          ? decoder.decodeShared(sharedShapeBatch(bytes))
+          : decoder
+              .decode(bytes)
+              .then((meshes) => ({ ...emptyBatch(), meshes })),
+      );
       while (decoding.length > decodeAhead) await takeOne();
     },
     async finish() {
@@ -146,8 +157,22 @@ function createBatchPipeline(
   };
 }
 
+const emptyBatch = (): GeometryBatch => ({
+  meshes: [],
+  templates: [],
+  occurrences: [],
+});
+
+function sharedShapeBatch(bytes: ArrayBuffer) {
+  const { parquet, vertexBase, indexBase } = readIfcStreamBatch(
+    new Uint8Array(bytes),
+  );
+  // The decoder takes a buffer of its own.
+  return { parquet: parquet.slice().buffer, vertexBase, indexBase };
+}
+
 async function withPipeline<T>(
-  onBatch: (batch: ParquetBatch) => void,
+  onBatch: (batch: GeometryBatch) => void,
   signal: AbortSignal | undefined,
   run: (pipeline: ReturnType<typeof createBatchPipeline>) => Promise<T>,
   onGroup?: (consumedBatches: number) => void,
@@ -165,7 +190,7 @@ async function withPipeline<T>(
 /** Read the server's stream, decoding its batches beside the scene uploads. */
 async function fetchRecording(
   baseUrl: string,
-  onBatch: (batch: ParquetBatch) => void,
+  onBatch: (batch: GeometryBatch) => void,
   openCopy: OpenCopy | undefined,
   signal?: AbortSignal,
   onProgress?: (fraction: number) => void,
@@ -228,7 +253,7 @@ async function fetchRecording(
           const bytes = new Uint8Array(binary.length);
           for (let index = 0; index < binary.length; index += 1)
             bytes[index] = binary.charCodeAt(index);
-          await pushAndKeep(pipeline, copy, bytes.buffer);
+          await pushAndKeep(pipeline, copy, bytes.buffer, false);
         }
         if (event.type === "complete") {
           stats = event.stats ?? null;
@@ -246,6 +271,7 @@ async function fetchRecording(
       stats,
       metadata,
       site,
+      sharedShapes: false,
       dataModel: await fetchDataModel(baseUrl, signal),
       totalMeshes,
     };
@@ -265,8 +291,9 @@ async function pushAndKeep(
   pipeline: ReturnType<typeof createBatchPipeline>,
   copy: IfcModelCopyWriter | null | undefined,
   bytes: ArrayBuffer,
+  sharedShapes: boolean,
 ) {
-  await Promise.all([pipeline.push(bytes), copy?.add(bytes)]);
+  await Promise.all([pipeline.push(bytes, sharedShapes), copy?.add(bytes)]);
 }
 
 /**
@@ -341,7 +368,7 @@ async function* readFollowingSlices(
  */
 async function fetchArtifact(
   source: ArtifactSource,
-  onBatch: (batch: ParquetBatch) => void,
+  onBatch: (batch: GeometryBatch) => void,
   openCopy: OpenCopy | undefined,
   signal?: AbortSignal,
   onProgress?: (fraction: number) => void,
@@ -377,7 +404,7 @@ async function fetchArtifact(
         else {
           receivedBytes += bytes.byteLength;
           bytesThroughBatch.push(receivedBytes);
-          await pushAndKeep(pipeline, copy, bytes);
+          await pushAndKeep(pipeline, copy, bytes, true);
         }
       }
       if (!summary || !dataModel)
@@ -395,6 +422,7 @@ async function fetchArtifact(
           mesh_coordinate_space: summary.meshCoordinateSpace ?? undefined,
           site_transform: summary.siteTransform,
         }),
+        sharedShapes: true,
         dataModel,
         totalMeshes,
       };
@@ -431,7 +459,7 @@ const isPlacementMatrix = (value: unknown): value is number[] =>
 /** Decode a stored copy as if the server were sending it again. */
 function replay(
   { batchCount, batches, ...recording }: IfcModelCopy,
-  onBatch: (batch: ParquetBatch) => void,
+  onBatch: (batch: GeometryBatch) => void,
   signal?: AbortSignal,
   onProgress?: (fraction: number) => void,
 ): Promise<Recorded> {
@@ -439,7 +467,8 @@ function replay(
     onBatch,
     signal,
     async (pipeline) => {
-      for await (const bytes of batches()) await pipeline.push(bytes);
+      for await (const bytes of batches())
+        await pipeline.push(bytes, recording.sharedShapes);
       return { ...recording, totalMeshes: await pipeline.finish() };
     },
     (consumed) => onProgress?.(consumed / batchCount),
