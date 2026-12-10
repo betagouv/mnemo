@@ -188,9 +188,9 @@ function batchResponse() {
 
 describe("IFC server geometry client with a stored processing", () => {
   const frames: Array<[IfcStreamFrameKind, Uint8Array]> = [
+    summaryFrame(2),
     storedBatch(11, 12),
     storedBatch(13),
-    summaryFrame(2),
     ["dataModel", new Uint8Array([9])],
   ];
   const stored = artifactRoute(frames);
@@ -223,6 +223,30 @@ describe("IFC server geometry client with a stored processing", () => {
     expect(
       new Uint8Array(vi.mocked(decodeDataModel).mock.calls[0]![0]),
     ).toEqual(new Uint8Array([9]));
+  });
+
+  it("tells the frame of the model before its geometry, from the server and the copy", async () => {
+    stubServer({ artifact: stored });
+    const { cache } = memoryCache();
+    const client = createIfcServerGeometryClient("/api/ifc", {
+      cache,
+      entry: cacheEntry,
+    });
+    const read = async () => {
+      const order: string[] = [];
+      await client.stream(
+        () => order.push("batch"),
+        undefined,
+        undefined,
+        ({ site }) =>
+          order.push(site?.verticesInSiteFrame ? "site frame" : "other"),
+      );
+      return order;
+    };
+
+    expect((await read())[0]).toBe("site frame");
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 503 }));
+    expect((await read())[0]).toBe("site frame");
   });
 
   it("reads the artifact in slices, whatever they cut through", async () => {

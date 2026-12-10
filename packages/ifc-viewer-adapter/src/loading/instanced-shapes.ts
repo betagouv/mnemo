@@ -51,6 +51,15 @@ export function placementMove(place: (mesh: MeshData) => MeshData): RigidMove {
   };
 }
 
+/** Whether two moves put a mesh at the same place. */
+export function sameMove(a: RigidMove, b: RigidMove) {
+  const close = (x: number, y: number) => Math.abs(x - y) <= 1e-9;
+  return (
+    a.rotation.every((value, index) => close(value, b.rotation[index]!)) &&
+    a.translation.every((value, index) => close(value, b.translation[index]!))
+  );
+}
+
 /**
  * One point per occurrence, shaped as the meshes the model is centred from, so
  * that a model drawn mostly as instances is placed from all of its geometry.

@@ -22,6 +22,8 @@ type Placement = {
   eastings: number;
   rtc?: [number, number, number];
   site?: ServerSite;
+  /** The frame is known before the geometry, as from a stored processing. */
+  frameFirst?: boolean;
 };
 const placements = new Map<string, Placement | Error>();
 let snapshot: IfcViewerSnapshot;
@@ -64,10 +66,17 @@ function createLoader(reference: ProjectMapReference | null = null) {
       createBimIndex: () => ({ catalog: {} }) as never,
       fetch: vi.fn(),
       createServerClient: (assetId, cacheEntry) => ({
-        async stream(onBatch) {
+        async stream(onBatch, _signal, _onProgress, onFrame) {
           cacheEntries.push(cacheEntry);
-          onBatch({ meshes: [mesh()], templates: [], occurrences: [] });
           const placement = placements.get(assetId)!;
+          if (!(placement instanceof Error) && placement.frameFirst)
+            onFrame?.({
+              site: placement.site ?? null,
+              metadata: {
+                coordinate_info: { origin_shift: placement.rtc ?? [0, 0, 0] },
+              } as never,
+            });
+          onBatch({ meshes: [mesh()], templates: [], occurrences: [] });
           if (placement instanceof Error) throw placement;
           return {
             maxExpressId: 42,
@@ -183,6 +192,29 @@ it("places again a first model whose site-local bake turns once streamed", async
   expect(added[1]![0]!.positions[2]).toBeCloseTo(-0.001, 9);
   expect(snapshot).toMatchObject({ phase: "ready", meshCount: 2 });
   expect(snapshot.models.every((model) => model.phase === "ready")).toBe(true);
+});
+
+it("shows a first model in place as it streams when its frame comes first", async () => {
+  // A stored processing opens with its summary: the IfcSite rotation is known.
+  placements.set("a", {
+    eastings: 652310,
+    rtc: [652310, 6862414, 0],
+    site: {
+      placement: [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 652310, 6862414, 0, 1],
+      verticesInSiteFrame: true,
+    },
+    frameFirst: true,
+  });
+  placements.set("b", { eastings: 652322 });
+  const { load } = createLoader();
+  await load("a");
+  await load("b");
+
+  // Streamed turned already (site X points north, −Z), and never replaced.
+  expect(removed).toBe(0);
+  expect(added).toHaveLength(2);
+  expect(added[0]![0]!.positions[2]).toBeCloseTo(-0.001, 9);
+  expect(snapshot).toMatchObject({ phase: "ready", meshCount: 2 });
 });
 
 it("expresses the scene in the persisted frame when its model is absent", async () => {

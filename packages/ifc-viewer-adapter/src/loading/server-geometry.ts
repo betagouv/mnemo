@@ -29,12 +29,23 @@ import { nextTask, readBytes, readChunks, withStallLimit } from "./transfer";
 /** Decoded geometry handed to the scene: meshes, and shapes to draw as instances. */
 export type GeometryBatch = DecodedSharedBatch;
 
+/** What tells where the server wrote the vertices of a model. */
+export type ServerModelFrame = {
+  metadata: ParquetStreamResult["metadata"];
+  site: ServerSite | null;
+};
+
 export type IfcServerGeometryClient = {
   stream(
     onBatch: (batch: GeometryBatch) => void,
     signal?: AbortSignal,
     /** Share of the geometry delivered so far, from 0 to 1. */
     onProgress?: (fraction: number) => void,
+    /**
+     * Called before the first batch when the frame of the model is known by
+     * then: from a stored processing or a browser copy, never from a live parse.
+     */
+    onFrame?: (frame: ServerModelFrame) => void,
   ): Promise<{
     result: ParquetStreamResult;
     maxExpressId: number;
@@ -372,6 +383,7 @@ async function fetchArtifact(
   openCopy: OpenCopy | undefined,
   signal?: AbortSignal,
   onProgress?: (fraction: number) => void,
+  onFrame?: (frame: ServerModelFrame) => void,
 ): Promise<Recorded | null> {
   const first = await readArtifactSlice(source, 0, null, signal);
   const version = first?.headers.get("etag");
@@ -396,11 +408,13 @@ async function fetchArtifact(
       for await (const { kind, payload } of readIfcStreamFrames(slices())) {
         // Each payload owns its buffer: the reader copies it out of the chunks.
         const bytes = payload.buffer as ArrayBuffer;
-        if (kind === "summary")
+        if (kind === "summary") {
           summary = ifcStreamSummarySchema.parse(
             JSON.parse(new TextDecoder().decode(payload)),
           );
-        else if (kind === "dataModel") dataModel = bytes;
+          // The summary opens the artifact: the scene can place what follows.
+          onFrame?.(summaryFrame(summary));
+        } else if (kind === "dataModel") dataModel = bytes;
         else {
           receivedBytes += bytes.byteLength;
           bytesThroughBatch.push(receivedBytes);
@@ -416,12 +430,7 @@ async function fetchArtifact(
         maxExpressId: summary.maxExpressId,
         cacheKey: summary.cacheKey,
         stats: summary.stats as unknown as ParquetStreamResult["stats"],
-        metadata:
-          summary.metadata as unknown as ParquetStreamResult["metadata"],
-        site: readSite({
-          mesh_coordinate_space: summary.meshCoordinateSpace ?? undefined,
-          site_transform: summary.siteTransform,
-        }),
+        ...summaryFrame(summary),
         sharedShapes: true,
         dataModel,
         totalMeshes,
@@ -433,6 +442,16 @@ async function fetchArtifact(
         Math.min(1, (bytesThroughBatch[consumed - 1] ?? 0) / totalBytes),
       ),
   );
+}
+
+function summaryFrame(summary: IfcStreamSummary): ServerModelFrame {
+  return {
+    metadata: summary.metadata as unknown as ParquetStreamResult["metadata"],
+    site: readSite({
+      mesh_coordinate_space: summary.meshCoordinateSpace ?? undefined,
+      site_transform: summary.siteTransform,
+    }),
+  };
 }
 
 /**
@@ -462,7 +481,9 @@ function replay(
   onBatch: (batch: GeometryBatch) => void,
   signal?: AbortSignal,
   onProgress?: (fraction: number) => void,
+  onFrame?: (frame: ServerModelFrame) => void,
 ): Promise<Recorded> {
+  onFrame?.(recording);
   return withPipeline(
     onBatch,
     signal,
@@ -478,12 +499,13 @@ function replay(
 /** The stored processing when the server has one, a live parse otherwise. */
 async function fetchFromServer(
   artifact: ArtifactSource,
+  onFrame: ((frame: ServerModelFrame) => void) | undefined,
   ...load: Parameters<typeof fetchRecording> extends [string, ...infer Rest]
     ? Rest
     : never
 ): Promise<Recorded> {
   return (
-    (await fetchArtifact(artifact, ...load)) ??
+    (await fetchArtifact(artifact, ...load, onFrame)) ??
     fetchRecording(artifact.baseUrl, ...load)
   );
 }
@@ -508,7 +530,7 @@ export function createIfcServerGeometryClient(
   { artifactSliceBytes = defaultArtifactSliceBytes } = {},
 ): IfcServerGeometryClient {
   return {
-    async stream(onBatch, signal, onProgress) {
+    async stream(onBatch, signal, onProgress, onFrame) {
       const cached = target ? await readCached(target) : null;
       const copy: { writer: IfcModelCopyWriter | null } = { writer: null };
       const openCopy: OpenCopy | undefined =
@@ -524,9 +546,10 @@ export function createIfcServerGeometryClient(
       let dataModel: DataModel;
       try {
         recording = cached
-          ? await replay(cached, onBatch, signal, onProgress)
+          ? await replay(cached, onBatch, signal, onProgress, onFrame)
           : await fetchFromServer(
               { baseUrl, sliceBytes: artifactSliceBytes },
+              onFrame,
               onBatch,
               openCopy,
               signal,

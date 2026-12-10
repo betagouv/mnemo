@@ -11,6 +11,7 @@ import { FederatedMeshes } from "./federated-meshes";
 import {
   instanceAnchors,
   placementMove,
+  sameMove,
   type ModelInstances,
 } from "./instanced-shapes";
 import { classifyIfcGeoreferencing } from "../frame/georeferencing";
@@ -168,6 +169,11 @@ export class IfcModelLoader {
         !this.sceneOrigin &&
         this.host.projectFrame.keepsAuthoredCoordinates(input.assetId);
       const authored: MeshData[] = [];
+      // Where the meshes of a progressive model go as they stream, when the
+      // frame it was baked in is known before its geometry.
+      const streamed: { placement: ScenePlacement | null } = {
+        placement: null,
+      };
       // Repeated shapes wait for the placement and enter the scene once.
       const instances: ModelInstances = { templates: [], occurrences: [] };
       const content = await this.read(input, {
@@ -186,11 +192,24 @@ export class IfcModelLoader {
             this.host.updateModelSnapshot(input.assetId, { percent });
         },
         reserveIds: (maxExpressId) => meshes.reserveIds(maxExpressId),
+        onBakedFrame: (bakedFrame) => {
+          // The first model defines the scene: its place follows from its frame
+          // alone, unless positioning finds otherwise once the geometry ends.
+          if (progressive)
+            streamed.placement = createScenePlacement(
+              null,
+              bakedFrame,
+              projectOrigin(null, bakedFrame),
+            );
+        },
         onMeshes: (batch) => {
           if (signal.aborted) return;
           for (const mesh of batch) authored.push(mesh);
           this.countMeshes(input.assetId, batch.length);
-          if (progressive) meshes.add(batch);
+          if (progressive)
+            meshes.add(
+              streamed.placement ? batch.map(streamed.placement.place) : batch,
+            );
         },
         onInstances: ({ templates, occurrences }) => {
           if (signal.aborted) return;
@@ -206,10 +225,14 @@ export class IfcModelLoader {
         [...authored, ...instanceAnchors(instances.occurrences)],
         signal,
       );
-      // A model shown as it streamed may still have to move: the server reveals
-      // a site-local bake's rotation only with its last event, and another
-      // session may have pinned the project frame meanwhile.
-      const replace = progressive && placed.placement.moves;
+      // A model shown as it streamed may still have to move: a live parse
+      // reveals a site-local bake's rotation only with its last event, and
+      // another session may have pinned the project frame meanwhile.
+      const move = placementMove(placed.placement.place);
+      const shownInPlace = streamed.placement
+        ? sameMove(placementMove(streamed.placement.place), move)
+        : !placed.placement.moves;
+      const replace = progressive && !shownInPlace;
       if (replace) meshes.withdraw();
       if (!progressive || replace)
         for (const batch of batches(authored, placedBatchSize)) {
@@ -217,7 +240,7 @@ export class IfcModelLoader {
           await nextTask();
           signal.throwIfAborted();
         }
-      meshes.addInstances(instances, placementMove(placed.placement.place));
+      meshes.addInstances(instances, move);
       this.sceneOrigin = placed.origin;
       await this.consolidateScene(signal);
       this.publish(input.assetId, content, meshes, placed);
