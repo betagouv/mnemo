@@ -67,9 +67,11 @@ function createWorkerDecoder(
       );
       return;
     }
-    const decoder = (inlineShared ??= new SharedShapeBatchDecoder());
+    // Inside the chain: a decoder that cannot be built fails the batch too.
     inlineSharedQueue = inlineSharedQueue
-      .then(() => decoder.decode(request.shared))
+      .then(() =>
+        (inlineShared ??= new SharedShapeBatchDecoder()).decode(request.shared),
+      )
       .then(request.resolve, request.reject);
   };
   const fallBack = () => {
