@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import { open, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 
 import { ifcStreamFormat } from "@mnemo/contracts/ifc-stream";
 import type { ObjectStorage } from "@mnemo/storage";
@@ -19,8 +20,9 @@ import {
 const processor = "ifc-lite-server";
 
 /**
- * Writes the artifact to a local file, then uploads it: object storage needs
- * its length first, and the model must not be held in memory to learn it.
+ * Writes the batches to a local file, then uploads the artifact: object
+ * storage needs its length first, the summary that opens it is known only
+ * when the parse ends, and the model must not be held in memory meanwhile.
  */
 export class SpooledIfcStreamArtifactBuilder implements IfcStreamArtifactBuilder {
   constructor(
@@ -30,15 +32,21 @@ export class SpooledIfcStreamArtifactBuilder implements IfcStreamArtifactBuilder
   ) {}
 
   async build(job: RemoteIfcJob): Promise<IfcProcessingResult> {
-    const path = join(this.workDirectory, "model.ifcstream");
+    const path = join(this.workDirectory, "batches");
     try {
-      const written = await this.spool(job, path);
+      const { head, tail, ...written } = await this.spool(job, path);
       const objectKey = remoteIfcArtifactKey(job);
       await this.storage.writeObjectStream({
         objectKey,
         contentType: "application/octet-stream",
         contentLength: written.sizeBytes,
-        body: createReadStream(path),
+        body: Readable.from(
+          (async function* () {
+            yield head;
+            yield* createReadStream(path);
+            yield tail;
+          })(),
+        ),
       });
       return {
         format: ifcStreamFormat,

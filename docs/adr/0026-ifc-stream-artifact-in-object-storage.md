@@ -57,8 +57,10 @@ the server answers as one object beside the original:
 
 `projects/<project>/assets/<asset>/derived/ifc-stream-v2/attempts/<job>-<attempt>/model.ifcstream`
 
-The object holds, in the order the viewer consumes them, the geometry batches,
-a summary (statistics, metadata, baked frame) and the data model. Shapes are
+The object holds a summary (statistics, metadata, baked frame), the geometry
+batches in stream order, then the data model. The summary comes first although
+the server sends it last, so that a reader places the model before its
+geometry arrives. Shapes are
 shared across batches: a batch brings only the shapes no earlier one did, with
 the position of its rows in the whole stream, so batches are read in order and
 a reader can draw a repeated shape as instances instead of copies. The format
