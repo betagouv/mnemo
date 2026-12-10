@@ -5,7 +5,8 @@ import { z } from "zod";
  * streams for one model, in the order the viewer consumes it.
  *
  * Layout: the magic, then frames `kind (1 byte) | length (u32 LE) | payload`.
- * Geometry batches come first, in stream order, then one summary, then the
+ * One summary comes first, so that a reader knows the frame of the model
+ * before its geometry, then the geometry batches in stream order, then the
  * data model.
  *
  * A batch brings only the shapes no earlier batch did, and its meshes point

@@ -29,28 +29,31 @@ export interface IfcParseServer {
 export type ArtifactSink = { write(bytes: Uint8Array): Promise<void> };
 
 export type WrittenIfcStream = {
+  /** What opens the artifact: its magic and its summary. */
+  head: Uint8Array;
+  /** What closes it, after the batches handed to the sink: the data model. */
+  tail: Uint8Array;
   sizeBytes: number;
   batchCount: number;
   meshCount: number;
 };
 
-/** Write a parse as an artifact: its batches as they come, then its end. */
+/**
+ * Write the batches of a parse to the sink as they come, and return what goes
+ * around them. The summary opens the artifact although the server sends it
+ * last: a reader then knows the frame of the model before its geometry.
+ */
 export async function writeIfcStreamArtifact(
   parse: IfcServerParse,
-  sink: ArtifactSink,
+  batches: ArtifactSink,
   onProgress?: (processed: number, total: number) => void,
 ): Promise<WrittenIfcStream> {
-  let sizeBytes = 0;
+  let batchBytes = 0;
   const write = async (bytes: Uint8Array) => {
-    await sink.write(bytes);
-    sizeBytes += bytes.byteLength;
-  };
-  const writeFrame = async (kind: IfcStreamFrameKind, payload: Uint8Array) => {
-    await write(ifcStreamFrameHeader(kind, payload.byteLength));
-    await write(payload);
+    await batches.write(bytes);
+    batchBytes += bytes.byteLength;
   };
 
-  await write(ifcStreamHeader());
   let cacheKey = "";
   let batchCount = 0;
   let end: Extract<IfcServerEvent, { type: "complete" }> | null = null;
@@ -86,12 +89,25 @@ export async function writeIfcStreamArtifact(
     siteTransform: end.siteTransform,
     buildingTransform: end.buildingTransform,
   });
-  await writeFrame(
-    "summary",
-    new TextEncoder().encode(JSON.stringify(summary)),
-  );
-  await writeFrame("dataModel", await parse.dataModel(cacheKey));
-  return { sizeBytes, batchCount, meshCount: meshCount(end.stats) };
+  const head = Buffer.concat([
+    ifcStreamHeader(),
+    frame("summary", new TextEncoder().encode(JSON.stringify(summary))),
+  ]);
+  const tail = frame("dataModel", await parse.dataModel(cacheKey));
+  return {
+    head,
+    tail,
+    sizeBytes: head.byteLength + batchBytes + tail.byteLength,
+    batchCount,
+    meshCount: meshCount(end.stats),
+  };
+}
+
+function frame(kind: IfcStreamFrameKind, payload: Uint8Array) {
+  return Buffer.concat([
+    ifcStreamFrameHeader(kind, payload.byteLength),
+    payload,
+  ]);
 }
 
 function meshCount(stats: Record<string, unknown>) {

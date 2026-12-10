@@ -59,9 +59,13 @@ function parseOf(text: string): IfcServerParse {
 
 async function written(text: string) {
   const parts: Uint8Array[] = [];
-  const result = await writeIfcStreamArtifact(parseOf(text), {
-    write: async (bytes) => void parts.push(bytes.slice()),
-  });
+  const { head, tail, ...result } = await writeIfcStreamArtifact(
+    parseOf(text),
+    { write: async (bytes) => void parts.push(bytes.slice()) },
+  );
+  // As the builder assembles the object: the batches between head and tail.
+  parts.unshift(head);
+  parts.push(tail);
   const frames = [];
   for await (const frame of readIfcStreamFrames(
     (async function* () {
@@ -116,28 +120,28 @@ describe("IFC stream artifact writer", () => {
     batch(2, second, 3) +
     complete;
 
-  it("stores the batches in order, then the summary and the data model", async () => {
+  it("stores the summary first, then the batches in order and the data model", async () => {
     const { result, frames, sizeBytes } = await written(stream);
 
     expect(frames.map((frame) => frame.kind)).toEqual([
-      "batch",
-      "batch",
       "summary",
+      "batch",
+      "batch",
       "dataModel",
     ]);
-    expect(readIfcStreamBatch(frames[0]!.payload)).toEqual({
+    expect(readIfcStreamBatch(frames[1]!.payload)).toEqual({
       vertexBase: 0,
       indexBase: 0,
       parquet: new Uint8Array([1, 2]),
     });
-    expect(readIfcStreamBatch(frames[1]!.payload)).toEqual({
+    expect(readIfcStreamBatch(frames[2]!.payload)).toEqual({
       vertexBase: 432,
       indexBase: 840,
       parquet: new Uint8Array([3]),
     });
     expect(
       ifcStreamSummarySchema.parse(
-        JSON.parse(new TextDecoder().decode(frames[2]!.payload)),
+        JSON.parse(new TextDecoder().decode(frames[0]!.payload)),
       ),
     ).toEqual({
       maxExpressId: 200_000_000,

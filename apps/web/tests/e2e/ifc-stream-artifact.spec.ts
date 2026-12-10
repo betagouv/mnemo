@@ -110,7 +110,10 @@ test("keeps the server processing of a large IFC and opens the viewer from it", 
     }
     const batchCount = kinds.filter((kind) => kind === "batch").length;
     expect(batchCount).toBeGreaterThan(0);
-    expect(kinds.slice(batchCount)).toEqual(["summary", "dataModel"]);
+    // The summary opens the artifact: a reader places the model before its geometry.
+    expect(kinds[0]).toBe("summary");
+    expect(kinds.at(-1)).toBe("dataModel");
+    expect(kinds).toHaveLength(batchCount + 2);
     expect(ifcStreamSummarySchema.parse(summary)).toMatchObject({
       batchCount,
       maxExpressId: 200_000_000,
