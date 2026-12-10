@@ -62,7 +62,12 @@ async function position(
 ) {
   const { transform, issues } = await frame.position(model);
   const origin = projectOrigin(transform, model.bakedFrame);
-  const placement = createScenePlacement(transform, model.bakedFrame, origin);
+  const placement = createScenePlacement(
+    transform,
+    model.bakedFrame,
+    origin,
+    model.siteHeight,
+  );
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (const mesh of model.meshes.map(placement.place))
@@ -76,7 +81,7 @@ async function position(
         max[axis] = Math.max(max[axis]!, value);
       });
     }
-  return { min, max, issues, placement };
+  return { min, max, issues, placement, origin };
 }
 
 function expectClose(actual: number[], expected: number[]) {
@@ -121,11 +126,12 @@ it("converts storey elevations with the model", async () => {
   await position(frame, await read("01-reference-lambert93"));
   const model = await read("03-lambert93-rotated");
   const { transform } = await frame.position(model);
-  const { elevation } = createScenePlacement(transform, model.bakedFrame, {
-    x: 0,
-    y: 0,
-    z: 0,
-  });
+  const { elevation } = createScenePlacement(
+    transform,
+    model.bakedFrame,
+    { x: 0, y: 0, z: 0 },
+    model.siteHeight,
+  );
   // The authored storey is at 7 m above a conversion that is 7 m lower.
   expect(elevation(7)).toBeCloseTo(0, 6);
 }, 60_000);
@@ -200,6 +206,11 @@ it("counts the site elevation once, whether or not the site placement carries it
       if (!referenceFirst) await position(frame, reference);
       expect(placed.issues).toEqual(["map-coordinates-without-crs"]);
       heights[name] = placed.min[2]!;
+      // The wall stands on its storey, authored at 42 m above the site origin.
+      expect(
+        placed.placement.elevation(42) + placed.origin.z,
+        name,
+      ).toBeCloseTo(placed.min[2]!, 6);
     }
     for (const raised of [
       "refElevationOnly",

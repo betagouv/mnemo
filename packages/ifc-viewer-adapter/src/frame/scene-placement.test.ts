@@ -34,6 +34,7 @@ it("leaves the meshes of an unmoved model untouched", () => {
     null,
     offsetFrame(rtc),
     projectOrigin(null, offsetFrame(rtc)),
+    null,
   );
   expect(placement.moves).toBe(false);
   expect(placement.place(mesh)).toBe(mesh);
@@ -44,6 +45,7 @@ it("keeps vertices bit-identical when only the render origin differs", () => {
     null,
     offsetFrame({ x: 652310, y: 6862414, z: 42 }),
     zero,
+    null,
   ).place(mesh);
   expect(placed.positions).toBe(mesh.positions);
   expect(placed.origin).toEqual([652311, 44, -6862411]);
@@ -52,7 +54,12 @@ it("keeps vertices bit-identical when only the render origin differs", () => {
 it("turns vertices around their own origin to keep sub-millimetre detail", () => {
   const origin = projectOrigin(quarterTurn, identityFrame);
   expect(origin).toEqual({ x: 652310, y: 6862414, z: 42 });
-  const placement = createScenePlacement(quarterTurn, identityFrame, origin);
+  const placement = createScenePlacement(
+    quarterTurn,
+    identityFrame,
+    origin,
+    null,
+  );
   const placed = placement.place(mesh);
   expect(placed.origin).toEqual([3, 2, -1]);
   [0.003, 0.002, -0.001].forEach((value, axis) =>
@@ -70,7 +77,7 @@ it("restores the IfcSite rotation that a site-local bake removed", () => {
   const origin = projectOrigin(null, bakedFrame);
   expect(origin).toEqual({ x: 653157.42, y: 6870852, z: 0 });
   // A vertex 1 m along the site's X axis lies 1 m north of the site origin.
-  const placed = createScenePlacement(null, bakedFrame, origin).place({
+  const placed = createScenePlacement(null, bakedFrame, origin, 0).place({
     ...mesh,
     positions: new Float32Array([1, 0, 0]),
     origin: [0, 0, 0],
@@ -81,5 +88,30 @@ it("restores the IfcSite rotation that a site-local bake removed", () => {
       value,
       9,
     ),
+  );
+});
+
+it("finds a storey at the height of its geometry when the IfcSite is placed at an altitude", () => {
+  // IfcSite at 50.37 m, turned in plan; the server bakes vertices in its frame.
+  const site = [
+    0.8, 0.6, 0, 0, -0.6, 0.8, 0, 0, 0, 0, 1, 0, 1655264.27, 8188615.43, 50.37,
+    1,
+  ];
+  const bakedFrame = sitePlacementFrame(site);
+  const placement = createScenePlacement(
+    null,
+    bakedFrame,
+    projectOrigin(null, bakedFrame),
+    50.37,
+  );
+  // A slab vertex of the storey at 16.27 m: Y-up, in the site's frame.
+  const slab = placement.place({
+    ...mesh,
+    positions: new Float32Array([3, 0, 4]),
+    origin: [0, 16.27, 0],
+  });
+  expect(placement.elevation(16.27)).toBeCloseTo(
+    slab.origin![1]! + slab.positions[1]!,
+    9,
   );
 });
