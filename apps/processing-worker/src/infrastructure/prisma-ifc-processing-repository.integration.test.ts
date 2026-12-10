@@ -68,7 +68,7 @@ const assetStatus = async (assetId: string) =>
 
 function resultAt(objectKey: string): IfcProcessingResult {
   return {
-    format: "ifc-stream-v1",
+    format: "ifc-stream-v2",
     processor: "ifc-lite-server",
     processorVersion: "20.4.0",
     objectKey,

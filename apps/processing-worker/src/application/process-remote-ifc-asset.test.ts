@@ -29,7 +29,7 @@ const lease = {
 const artifactKey = remoteIfcArtifactKey(job);
 const outcomeKey = remoteIfcOutcomeKey(job);
 const result: IfcProcessingResult = {
-  format: "ifc-stream-v1",
+  format: "ifc-stream-v2",
   processor: "ifc-lite-server",
   processorVersion: "20.4.0",
   objectKey: artifactKey,

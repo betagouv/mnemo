@@ -55,7 +55,7 @@ server on its loopback, without the server's geometry cache and with one
 parse slot, streams the original to it from object storage, and writes what
 the server answers as one object beside the original:
 
-`projects/<project>/assets/<asset>/derived/ifc-stream-v1/attempts/<job>-<attempt>/model.ifcstream`
+`projects/<project>/assets/<asset>/derived/ifc-stream-v2/attempts/<job>-<attempt>/model.ifcstream`
 
 The object holds, in the order the viewer consumes them, the geometry batches,
 a summary (statistics, metadata, baked frame) and the data model. Shapes are
@@ -63,7 +63,8 @@ shared across batches: a batch brings only the shapes no earlier one did, with
 the position of its rows in the whole stream, so batches are read in order and
 a reader can draw a repeated shape as instances instead of copies. The format
 is defined in `@mnemo/contracts/ifc-stream`; the format name is part of the
-key, so a change of shape is a new prefix. `ifc_processing_results` records
+key, so a change of shape is a new prefix. `ifc-stream-v1`, written by a test
+delivery, carried batches readable one by one: its objects are ignored. `ifc_processing_results` records
 the current object of each asset, and asset and project deletion remove it.
 
 The job never changes the asset's status: an IFC stays readable from its
