@@ -163,7 +163,7 @@ export class IfcViewerController {
   private frameHandle: number | null = null;
   private lastFrameTime: number | null = null;
   private readonly movementPacing = new MovementPacing();
-  private cameraWasAnimating = false;
+  private wasMoving = false;
   private unsubscribeDeviceLoss: (() => void) | null = null;
   private disposed = false;
   private readonly interactions: SceneInteractions;
@@ -1239,11 +1239,10 @@ export class IfcViewerController {
         );
       }
       this.pointCloudLayers.updateLod();
-      // A camera tween renders at movement quality: redraw once it settles.
-      if (this.cameraWasAnimating && !cameraAnimating)
-        this.renderer.requestRender();
-      this.cameraWasAnimating = cameraAnimating;
       const moving = cameraAnimating || this.interactions.isInteracting;
+      // A movement renders at movement quality: redraw once it settles.
+      if (this.wasMoving && !moving) this.renderer.requestRender();
+      this.wasMoving = moving;
       if (moving) this.movementPacing.observeMovement(delta);
       const wanted =
         queueFlushed || cameraAnimating || this.renderer.peekRenderRequest();
