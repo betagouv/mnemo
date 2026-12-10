@@ -7,7 +7,7 @@ import type { AssetService } from "@/server/assets/application/asset-service";
 import { IfcArtifactService, type IfcArtifact } from "./ifc-artifact-service";
 
 const stored: IfcArtifact = {
-  format: "ifc-stream-v1",
+  format: "ifc-stream-v2",
   objectKey: "projects/p/assets/a/derived/model.ifcstream",
   sizeBytes: 5,
 };

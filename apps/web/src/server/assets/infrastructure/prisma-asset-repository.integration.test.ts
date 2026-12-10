@@ -135,7 +135,7 @@ describe("PrismaAssetRepository", () => {
     await database.db.ifc_processing_results.create({
       data: {
         asset_id: id,
-        format: "ifc-stream-v1",
+        format: "ifc-stream-v2",
         processor: "ifc-lite-server",
         processor_version: "test",
         object_key: artifactKey,

@@ -84,7 +84,7 @@ test("keeps the server processing of a large IFC and opens the viewer from it", 
         timeout: 240_000,
         intervals: [2_000],
       })
-      .toBe("ifc-stream-v1");
+      .toBe("ifc-stream-v2");
     const result = (await findResult())!;
     // The model stayed usable from its original the whole time.
     expect(result.assets.status).toBe("ready");

@@ -14,9 +14,10 @@ import { z } from "zod";
  * begin, so a reader that lost or reordered a batch fails instead of drawing
  * one shape for another: `vertexBase (u64 LE) | indexBase (u64 LE) | Parquet`.
  */
-export const ifcStreamFormat = "ifc-stream-v1";
+/** v1 carried self-contained batches; objects of another format are ignored. */
+export const ifcStreamFormat = "ifc-stream-v2";
 
-const magic = new TextEncoder().encode("MNEMOIFC1\n");
+const magic = new TextEncoder().encode("MNEMOIFC2\n");
 const frameHeaderBytes = 5;
 const maximumFrameBytes = 0xffff_ffff;
 
