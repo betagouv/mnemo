@@ -128,9 +128,9 @@ describe("IFC artifact service", () => {
     expect(storage.readObjectStream).not.toHaveBeenCalled();
   });
 
-  it("does not serve a format this version cannot replay", async () => {
+  it("does not serve the earlier format, whose batches are read one by one", async () => {
     const { service } = serviceFor({
-      artifact: { ...stored, format: "ifc-stream-v2" },
+      artifact: { ...stored, format: "ifc-stream-v1" },
     });
 
     expect(await open(service)).toBeNull();

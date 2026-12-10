@@ -81,6 +81,17 @@ minutes by a reader slower than the network. A slice that fails is asked
 again, and the `ETag` of the first slice (`If-Match`) stops a reading whose
 artifact was replaced meanwhile.
 
+The viewer decodes the batches in order, since each builds on the shapes of
+the ones before. A shape placed at least eight times with an opaque colour
+stays shared and is handed to the renderer as GPU instances; the others are
+expanded into meshes. The server writes a shape around its first occurrence,
+so each template is centred on its bounding box and that offset folded into
+its occurrences: the renderer culls an occurrence from the bounding sphere of
+its template. The decoders are exported from `@ifc-lite/server-client` by a
+pnpm patch, until
+[LTplus-AG/ifc-lite#13181](https://github.com/LTplus-AG/ifc-lite/pull/13181)
+is released.
+
 This decision does not process the models uploaded before it, or remove the
 permanent IFC container.
 
@@ -111,6 +122,12 @@ server and opens the viewer from it without a live parse. Unit and PostgreSQL te
 the lease guard, deletion and the unchanged asset status.
 
 Not measured on Scalingo: the memory and disk of a real one-off container.
+
+With the renderer's large-model settings, the four models of the reference
+project (2.6 GB of IFC, 794 MB of artifacts) open in about 90 s from a
+development server and orbit at 44 frames per second on an integrated GPU, on
+a 3056×1576 canvas, with a 4.4 GB tab. A storey plan of a model drawn with
+instances is the same as the plan of its expanded meshes.
 
 Revisit if artifacts become a storage cost issue, or if the viewer needs
 random access to batches instead of the stream order.

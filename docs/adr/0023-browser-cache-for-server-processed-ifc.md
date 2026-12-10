@@ -73,7 +73,11 @@ project, asset, size, last use), never the secret. A copy that cannot be opened
 
 **Decoding.** Parquet batches are decoded in a dedicated Web Worker, on the
 network and cache paths alike, and handed to the scene in groups of at most
-16 ms. When the worker cannot run, the main thread decodes instead.
+16 ms. When the worker cannot run, the main thread decodes instead. The
+batches of a stored processing share shapes
+([ADR 0026](0026-ifc-stream-artifact-in-object-storage.md)): the copy keeps
+them as stored, the worker decodes them in order, and the main thread can
+take over only while the worker has answered none of them.
 
 ## Consequences
 

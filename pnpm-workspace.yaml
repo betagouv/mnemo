@@ -24,4 +24,4 @@ overrides:
   uuid: 11.1.1
   vite: 8.2.4
 patchedDependencies:
-  '@ifc-lite/server-client@6.2.2': patches/@ifc-lite__server-client@6.2.2.patch
+  "@ifc-lite/server-client@6.2.2": patches/@ifc-lite__server-client@6.2.2.patch

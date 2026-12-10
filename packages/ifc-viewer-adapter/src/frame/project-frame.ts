@@ -1,6 +1,5 @@
 import {
   applySpatialPlacement,
-  type MeshData,
   type SpatialAffineTransform,
 } from "@ifc-lite/geometry";
 import type {
