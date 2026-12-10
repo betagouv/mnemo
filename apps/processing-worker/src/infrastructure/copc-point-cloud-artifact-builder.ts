@@ -6,11 +6,11 @@ import { join } from "node:path";
 import type { ObjectStorage } from "@mnemo/storage";
 
 import type {
-  ReportProcessingProgress,
   PointCloudArtifactBuilder,
   PointCloudAssetForProcessing,
   PointCloudProcessingResult,
 } from "../application/process-point-cloud-asset";
+import type { ReportProcessingProgress } from "../application/remote-job-progress";
 import { sourceExtension, stageOriginal } from "./stage-point-cloud";
 import type { CopcConverter } from "./untwine-copc-converter";
 

@@ -11,6 +11,7 @@ import {
   type IfcProcessingResult,
   type RemoteIfcJob,
 } from "../application/remote-ifc-protocol";
+import type { ReportProcessingProgress } from "../application/remote-job-progress";
 import type { IfcStreamArtifactBuilder } from "../application/run-remote-ifc-job";
 import {
   writeIfcStreamArtifact,
@@ -31,11 +32,19 @@ export class SpooledIfcStreamArtifactBuilder implements IfcStreamArtifactBuilder
     private readonly workDirectory: string,
   ) {}
 
-  async build(job: RemoteIfcJob): Promise<IfcProcessingResult> {
+  async build(
+    job: RemoteIfcJob,
+    reportProgress: ReportProcessingProgress,
+  ): Promise<IfcProcessingResult> {
     const path = join(this.workDirectory, "batches");
     try {
-      const { head, tail, ...written } = await this.spool(job, path);
+      const { head, tail, ...written } = await this.spool(
+        job,
+        path,
+        reportProgress,
+      );
       const objectKey = remoteIfcArtifactKey(job);
+      reportProgress({ phase: "publishing", percent: null });
       await this.storage.writeObjectStream({
         objectKey,
         contentType: "application/octet-stream",
@@ -60,9 +69,12 @@ export class SpooledIfcStreamArtifactBuilder implements IfcStreamArtifactBuilder
     }
   }
 
-  private async spool(job: RemoteIfcJob, path: string) {
+  private async spool(
+    job: RemoteIfcJob,
+    path: string,
+    reportProgress: ReportProcessingProgress,
+  ) {
     const file = await open(path, "wx", 0o600);
-    let lastPercent = -1;
     try {
       const parse = await this.server.parse(
         await this.storage.readObjectStream(job.originalObjectKey),
@@ -71,15 +83,7 @@ export class SpooledIfcStreamArtifactBuilder implements IfcStreamArtifactBuilder
       return await writeIfcStreamArtifact(
         parse,
         { write: (bytes) => file.appendFile(bytes) },
-        (processed, total) => {
-          const percent = total > 0 ? Math.floor((processed * 10) / total) : 0;
-          if (percent === lastPercent) return;
-          lastPercent = percent;
-          console.info("IFC one-off geometry", {
-            jobId: job.jobId,
-            percent: percent * 10,
-          });
-        },
+        reportProgress,
       );
     } finally {
       await file.close();

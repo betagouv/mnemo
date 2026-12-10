@@ -1,3 +1,4 @@
+import type { ProcessingProgress } from "@mnemo/contracts/assets";
 import { Prisma, type MnemoPrismaDatabase } from "@mnemo/database";
 
 import type {
@@ -5,6 +6,7 @@ import type {
   IfcProcessingRepository,
 } from "../application/process-remote-ifc-asset";
 import type { IfcProcessingResult } from "../application/remote-ifc-protocol";
+import { saveJobProgress } from "./prisma-job-progress";
 
 export class PrismaIfcProcessingRepository implements IfcProcessingRepository {
   constructor(private readonly database: MnemoPrismaDatabase) {}
@@ -27,6 +29,10 @@ export class PrismaIfcProcessingRepository implements IfcProcessingRepository {
           sizeBytes: Number(asset.size_bytes),
         }
       : null;
+  }
+
+  saveProgress(progress: ProcessingProgress, lease: IfcJobLease) {
+    return saveJobProgress(this.database, progress, lease);
   }
 
   async saveResult(

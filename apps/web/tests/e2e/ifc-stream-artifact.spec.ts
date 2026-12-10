@@ -59,6 +59,19 @@ test("keeps the server processing of a large IFC beside its original", async ({
       }),
     ).toBeVisible();
 
+    // The model is ready at once, and its card follows the stored processing.
+    const card = page.locator("article", {
+      has: page.getByRole("heading", {
+        name: "maison-volumineuse.ifc",
+        exact: true,
+      }),
+    });
+    const preparation = card.getByRole("status", {
+      name: "Préparation de l'ouverture rapide de maison-volumineuse.ifc",
+    });
+    await expect(card.getByText("Prêt", { exact: true })).toBeVisible();
+    await expect(preparation).toBeVisible();
+
     const findResult = () =>
       database.db.ifc_processing_results.findFirst({
         where: { assets: { project_id: projectId } },
@@ -71,6 +84,8 @@ test("keeps the server processing of a large IFC beside its original", async ({
       })
       .toBe("ifc-stream-v2");
     const result = (await findResult())!;
+    // Followed without a reload, until nothing is left to prepare.
+    await expect(preparation).toBeHidden({ timeout: 30_000 });
     // The model stayed usable from its original the whole time.
     expect(result.assets.status).toBe("ready");
     expect(result.object_key).toContain(`projects/${projectId}/assets/`);

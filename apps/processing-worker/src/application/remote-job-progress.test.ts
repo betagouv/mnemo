@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ObjectStorage } from "@mnemo/storage";
-import { RemotePointCloudProgress } from "./remote-point-cloud-progress";
+import { RemoteJobProgress } from "./remote-job-progress";
 import { createProcessRemotePointCloudAssetHandler } from "./process-remote-point-cloud-asset";
 import {
   remotePointCloudOutcomeKey,
@@ -43,7 +43,11 @@ describe("remote point-cloud progress", () => {
   afterEach(() => vi.useRealTimers());
   it("coalesces frequent updates and flushes before closing", async () => {
     const target = storage();
-    const publisher = new RemotePointCloudProgress(target, job);
+    const publisher = new RemoteJobProgress(
+      target,
+      job,
+      remotePointCloudProgressKey(job),
+    );
     try {
       for (let percent = 0; percent <= 100; percent++)
         publisher.report({ phase: "downloading", percent });
@@ -73,7 +77,11 @@ describe("remote point-cloud progress", () => {
           finishFirst = resolve;
         }),
     );
-    const publisher = new RemotePointCloudProgress(target, job);
+    const publisher = new RemoteJobProgress(
+      target,
+      job,
+      remotePointCloudProgressKey(job),
+    );
     publisher.report({ phase: "converting", percent: 10 });
     const first = publisher.flush();
     publisher.report({ phase: "converting", percent: 20 });

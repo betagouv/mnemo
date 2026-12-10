@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Stepper } from "@codegouvfr/react-dsfr/Stepper";
-import type { ProcessingProgress } from "@mnemo/contracts/assets";
+import type { AssetSummary, ProcessingProgress } from "@mnemo/contracts/assets";
 
 import { formatProgressAge } from "../model/format-progress-age";
 import styles from "./asset-card.module.css";
@@ -28,26 +28,40 @@ function getServerClockSnapshot() {
   return null;
 }
 
-const phaseLabels = {
-  queued: "En attente de traitement",
-  starting: "Préparation du traitement",
-  downloading: "Téléchargement du fichier pour traitement",
-  converting: "Conversion COPC",
-  publishing: "Enregistrement du résultat",
-} satisfies Record<ProcessingProgress["phase"], string>;
+type Phase = ProcessingProgress["phase"];
+type Kind = AssetSummary["kind"];
 
-const phases = [
-  "queued",
-  "starting",
-  "downloading",
-  "converting",
-  "publishing",
-] as const;
+/** The steps of each kind of processing, in order, as a reader is told of them. */
+const steps = {
+  point_cloud: {
+    subject: "Traitement",
+    phases: [
+      ["queued", "En attente de traitement"],
+      ["starting", "Préparation du traitement"],
+      ["downloading", "Téléchargement du fichier pour traitement"],
+      ["converting", "Conversion COPC"],
+      ["publishing", "Enregistrement du résultat"],
+    ],
+  },
+  // The model can already be opened: this only prepares a faster opening.
+  ifc: {
+    subject: "Préparation de l'ouverture rapide",
+    phases: [
+      ["queued", "Ouverture rapide : en attente"],
+      ["starting", "Ouverture rapide : démarrage"],
+      ["converting", "Ouverture rapide : géométrie"],
+      ["indexing", "Ouverture rapide : données des éléments"],
+      ["publishing", "Ouverture rapide : enregistrement"],
+    ],
+  },
+} satisfies Record<Kind, { subject: string; phases: [Phase, string][] }>;
 
 export function AssetProcessingProgress({
+  kind,
   progress,
   fileName,
 }: {
+  kind: Kind;
   progress: ProcessingProgress;
   fileName: string;
 }) {
@@ -56,13 +70,16 @@ export function AssetProcessingProgress({
     getClockSnapshot,
     getServerClockSnapshot,
   );
-  const label = phaseLabels[progress.phase];
-  const currentStep = phases.indexOf(progress.phase) + 1;
-  const nextPhase = phases[currentStep];
+  const { subject, phases } = steps[kind];
+  const position = phases.findIndex(([phase]) => phase === progress.phase);
+  // A phase this kind does not go through is shown as its first step.
+  const currentStep = Math.max(position, 0) + 1;
+  const label = phases[currentStep - 1]![1];
+  const nextLabel = phases[currentStep]?.[1];
   const updatedAt = exactTime.format(new Date(progress.updatedAt));
   return (
     <div className={styles.progress}>
-      <div role="status" aria-label={`Traitement de ${fileName}`}>
+      <div role="status" aria-label={`${subject} de ${fileName}`}>
         <Stepper
           classes={{
             root: styles.processingStepper,
@@ -82,7 +99,7 @@ export function AssetProcessingProgress({
               ) : null}
             </span>
           }
-          nextTitle={nextPhase ? phaseLabels[nextPhase] : undefined}
+          nextTitle={nextLabel}
         />
       </div>
       <time

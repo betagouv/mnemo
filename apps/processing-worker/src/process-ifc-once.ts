@@ -27,7 +27,7 @@ async function main() {
       artifacts: {
         // Started inside the attempt, so that a server that cannot start is
         // reported as its outcome instead of leaving the job waiting.
-        async build(job) {
+        async build(job, reportProgress) {
           const server = await LocalIfcLiteServer.start({
             binaryPath: config.serverBinaryPath,
             cacheDirectory: join(workDirectory, "cache"),
@@ -39,7 +39,7 @@ async function main() {
               storage,
               server,
               workDirectory,
-            ).build(job);
+            ).build(job, reportProgress);
           } finally {
             await server.stop();
           }

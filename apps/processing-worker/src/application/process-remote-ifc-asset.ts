@@ -1,11 +1,14 @@
+import type { ProcessingProgress } from "@mnemo/contracts/assets";
 import type { ObjectStorage } from "@mnemo/storage";
 
 import type { ProcessingJobHandler } from "./processing-job";
+import { RemoteJobProgressRelay } from "./remote-job-progress";
 import {
   remoteIfcArtifactKey,
   remoteIfcJobSchema,
   remoteIfcOutcomeKey,
   remoteIfcOutcomeSchema,
+  remoteIfcProgressKey,
   type IfcProcessingResult,
   type RemoteIfcJob,
   type RemoteIfcOutcome,
@@ -22,6 +25,11 @@ export type IfcJobLease = { jobId: string; attempt: number; workerId: string };
 
 export interface IfcProcessingRepository {
   findIfcAsset(assetId: string): Promise<IfcAssetForProcessing | null>;
+  /** Record how far the running lease has got; false when it is no longer current. */
+  saveProgress(
+    progress: ProcessingProgress,
+    lease: IfcJobLease,
+  ): Promise<boolean>;
   /**
    * Record the artifact of the running lease. Null when the asset is being
    * deleted or the lease is no longer the current one.
@@ -55,18 +63,43 @@ export function createProcessRemoteIfcAssetHandler(input: {
   const discard = (objectKey: string) =>
     storage.deleteObject(objectKey).catch(() => undefined);
 
-  async function waitForOutcome(job: RemoteIfcJob) {
+  /**
+   * Relay the progress the one-off publishes until its outcome is there. A
+   * local launch lasts as long as the one-off, a remote one only starts it:
+   * the wait runs beside the launch, and ends with it if it fails.
+   */
+  async function waitForOutcome(
+    job: RemoteIfcJob,
+    lease: IfcJobLease,
+    launched: Promise<void>,
+  ) {
+    const launch: { failure: { error: unknown } | null } = { failure: null };
+    launched.catch((error: unknown) => (launch.failure = { error }));
     const outcomeKey = remoteIfcOutcomeKey(job);
+    const progress = new RemoteJobProgressRelay(
+      storage,
+      job,
+      remoteIfcProgressKey(job),
+      (latest) => input.repository.saveProgress(latest, lease),
+    );
     const deadline = now().getTime() + input.resultTimeoutMs;
-    while (now().getTime() < deadline) {
-      const outcome = await readOutcome(storage, outcomeKey);
-      if (outcome) {
-        await discard(outcomeKey);
-        return outcome;
+    try {
+      while (now().getTime() < deadline) {
+        if (launch.failure) throw launch.failure.error;
+        const outcome = await readOutcome(storage, outcomeKey);
+        if (outcome) {
+          await discard(outcomeKey);
+          return outcome;
+        }
+        await progress.relay();
+        await new Promise((resolve) =>
+          setTimeout(resolve, input.pollIntervalMs),
+        );
       }
-      await new Promise((resolve) => setTimeout(resolve, input.pollIntervalMs));
+      throw new Error("IFC one-off timed out before publishing a result");
+    } finally {
+      await progress.clear();
     }
-    throw new Error("IFC one-off timed out before publishing a result");
   }
 
   return async (lease) => {
@@ -81,8 +114,16 @@ export function createProcessRemoteIfcAssetHandler(input: {
       sizeBytes: asset.sizeBytes,
     });
 
-    await input.launcher.launch(job);
-    const outcome = await waitForOutcome(job);
+    const jobLease = {
+      jobId: lease.id,
+      attempt: lease.attempt,
+      workerId: input.workerId,
+    };
+    const outcome = await waitForOutcome(
+      job,
+      jobLease,
+      input.launcher.launch(job),
+    );
     if (outcome.jobId !== job.jobId || outcome.attempt !== job.attempt)
       throw new Error("IFC result does not match its job attempt");
     if (outcome.status === "failed") throw new Error(outcome.error);
@@ -94,11 +135,12 @@ export function createProcessRemoteIfcAssetHandler(input: {
     if (stored?.contentLength !== result.sizeBytes)
       throw new Error("IFC artifact is missing or incomplete");
 
-    const saved = await input.repository.saveResult(asset.id, result, now(), {
-      jobId: lease.id,
-      attempt: lease.attempt,
-      workerId: input.workerId,
-    });
+    const saved = await input.repository.saveResult(
+      asset.id,
+      result,
+      now(),
+      jobLease,
+    );
     if (!saved) {
       await discard(result.objectKey);
       throw new Error("IFC asset was deleted or its job lease was lost");

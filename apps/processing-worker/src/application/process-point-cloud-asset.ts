@@ -1,8 +1,6 @@
 import type { ProcessingProgress } from "@mnemo/contracts/assets";
-export type ReportProcessingProgress = (
-  progress: Pick<ProcessingProgress, "phase" | "percent">,
-) => void;
 
+import type { ReportProcessingProgress } from "./remote-job-progress";
 export type PointCloudAssetForProcessing = {
   id: string;
   projectId: string;

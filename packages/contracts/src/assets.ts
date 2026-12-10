@@ -45,6 +45,8 @@ export const processingProgressSchema = z.strictObject({
     "starting",
     "downloading",
     "converting",
+    // Only an IFC has it: its data model is derived once the geometry is read.
+    "indexing",
     "publishing",
   ]),
   percent: z.number().int().min(0).max(100).nullable(),

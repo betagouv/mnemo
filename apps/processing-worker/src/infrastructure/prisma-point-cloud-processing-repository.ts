@@ -5,25 +5,16 @@ import type {
   PointCloudProcessingRepository,
   PointCloudProcessingResult,
 } from "../application/process-point-cloud-asset";
+import { saveJobProgress } from "./prisma-job-progress";
 
 export class PrismaPointCloudProcessingRepository implements PointCloudProcessingRepository {
   constructor(private readonly database: MnemoPrismaDatabase) {}
 
-  async saveProgress(
+  saveProgress(
     progress: ProcessingProgress,
     lease: { jobId: string; attempt: number; workerId: string },
   ) {
-    const updated = await this.database.processing_jobs.updateMany({
-      where: {
-        id: lease.jobId,
-        attempts: lease.attempt,
-        locked_by: lease.workerId,
-        status: "running",
-        assets: { status: { not: "deleting" } },
-      },
-      data: { progress },
-    });
-    return updated.count === 1;
+    return saveJobProgress(this.database, progress, lease);
   }
 
   async findPointCloudAsset(assetId: string) {

@@ -1,4 +1,4 @@
-import { RemotePointCloudProgress } from "./remote-point-cloud-progress";
+import { RemoteJobProgress } from "./remote-job-progress";
 import type { ObjectStorage } from "@mnemo/storage";
 
 import type { PointCloudArtifactBuilder } from "./process-point-cloud-asset";
@@ -19,7 +19,11 @@ export async function runRemotePointCloudJob(input: {
   const outcomeKey = remotePointCloudOutcomeKey(job);
   if (await input.storage.statObject(outcomeKey)) return;
 
-  const progress = new RemotePointCloudProgress(input.storage, job);
+  const progress = new RemoteJobProgress(
+    input.storage,
+    job,
+    remotePointCloudProgressKey(job),
+  );
   progress.report({ phase: "starting", percent: null });
   try {
     const original = await input.storage.statObject(job.originalObjectKey);

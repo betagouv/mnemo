@@ -52,3 +52,7 @@ export function remoteIfcArtifactKey(job: RemoteIfcJob) {
 export function remoteIfcOutcomeKey(job: RemoteIfcJob) {
   return `${remoteIfcPrefix(job)}/result.json`;
 }
+
+export function remoteIfcProgressKey(job: RemoteIfcJob) {
+  return `${remoteIfcPrefix(job)}/progress.json`;
+}

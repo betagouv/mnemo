@@ -5,6 +5,7 @@ import { createProcessRemoteIfcAssetHandler } from "./process-remote-ifc-asset";
 import {
   remoteIfcArtifactKey,
   remoteIfcOutcomeKey,
+  remoteIfcProgressKey,
   type IfcProcessingResult,
   type RemoteIfcJob,
   type RemoteIfcOutcome,
@@ -28,6 +29,7 @@ const lease = {
 };
 const artifactKey = remoteIfcArtifactKey(job);
 const outcomeKey = remoteIfcOutcomeKey(job);
+const progressKey = remoteIfcProgressKey(job);
 const result: IfcProcessingResult = {
   format: "ifc-stream-v2",
   processor: "ifc-lite-server",
@@ -90,6 +92,7 @@ function handlerOn(
       originalObjectKey: job.originalObjectKey,
       sizeBytes: job.sizeBytes,
     })),
+    saveProgress: vi.fn(async () => true),
     saveResult: vi.fn(async () => saved),
   };
   const launcher = { launch: vi.fn(async () => {}) };
@@ -129,6 +132,96 @@ describe("remote IFC job handler", () => {
     expect(Object.keys(objects).sort()).toEqual(
       [artifactKey, "original.ifc"].sort(),
     );
+  });
+
+  it("relays the progress the one-off publishes, then removes its snapshot", async () => {
+    const progress = {
+      phase: "converting" as const,
+      percent: 40,
+      updatedAt: "2026-12-10T12:00:00.000Z",
+    };
+    const { handle, repository, objects } = handlerOn({
+      [progressKey]: json({
+        jobId: job.jobId,
+        attempt: job.attempt,
+        sequence: 3,
+        progress,
+      }),
+      [artifactKey]: new Uint8Array(64),
+    });
+    // The one-off ends once its progress has been read.
+    repository.saveProgress.mockImplementation(async () => {
+      objects[outcomeKey] = json(succeeded);
+      return true;
+    });
+
+    await handle(lease);
+
+    expect(repository.saveProgress).toHaveBeenCalledExactlyOnceWith(progress, {
+      jobId: job.jobId,
+      attempt: 2,
+      workerId: "worker-1",
+    });
+    expect(objects).not.toHaveProperty(progressKey);
+  });
+
+  it("relays progress while a local launch is still running", async () => {
+    const progress = {
+      phase: "indexing" as const,
+      percent: null,
+      updatedAt: "2026-12-10T12:00:00.000Z",
+    };
+    const { handle, repository, launcher, objects } = handlerOn({
+      [artifactKey]: new Uint8Array(64),
+    });
+    // The launch ends with the one-off, after it has published both.
+    launcher.launch.mockImplementation(async () => {
+      objects[progressKey] = json({
+        jobId: job.jobId,
+        attempt: job.attempt,
+        sequence: 1,
+        progress,
+      });
+      await vi.waitFor(
+        () => expect(repository.saveProgress).toHaveBeenCalled(),
+        { interval: 1 },
+      );
+      objects[outcomeKey] = json(succeeded);
+    });
+
+    await handle(lease);
+
+    expect(repository.saveProgress).toHaveBeenCalledWith(
+      progress,
+      expect.anything(),
+    );
+  });
+
+  it("fails with the error of a launch that could not start", async () => {
+    const { handle, launcher } = handlerOn({});
+    launcher.launch.mockRejectedValue(
+      new Error("Local one-off exited with code 1"),
+    );
+
+    await expect(handle(lease)).rejects.toThrow("exited with code 1");
+  });
+
+  it("ignores the progress of another attempt", async () => {
+    const { handle, repository } = handlerOn({
+      [progressKey]: json({
+        jobId: job.jobId,
+        attempt: 1,
+        sequence: 1,
+        progress: {
+          phase: "starting",
+          percent: null,
+          updatedAt: "2026-12-10T12:00:00.000Z",
+        },
+      }),
+    });
+
+    await expect(handle(lease)).rejects.toThrow("timed out");
+    expect(repository.saveProgress).not.toHaveBeenCalled();
   });
 
   it("removes the artifact a new one replaces", async () => {
@@ -215,6 +308,31 @@ describe("remote IFC one-off", () => {
     expect(JSON.parse(new TextDecoder().decode(objects[outcomeKey]))).toEqual(
       succeeded,
     );
+  });
+
+  it("publishes how far it has got", async () => {
+    const objects: Record<string, Uint8Array> = {
+      "original.ifc": new Uint8Array(job.sizeBytes),
+    };
+    await runRemoteIfcJob({
+      job,
+      storage: storageWith(objects),
+      artifacts: {
+        build: async (_job, reportProgress) => {
+          reportProgress({ phase: "converting", percent: 40 });
+          return result;
+        },
+      },
+    });
+
+    expect(
+      JSON.parse(new TextDecoder().decode(objects[progressKey])),
+    ).toMatchObject({
+      jobId: job.jobId,
+      attempt: job.attempt,
+      sequence: 2,
+      progress: { phase: "converting", percent: 40 },
+    });
   });
 
   it("publishes the failure before failing", async () => {

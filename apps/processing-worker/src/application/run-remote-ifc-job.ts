@@ -1,8 +1,13 @@
 import type { ObjectStorage } from "@mnemo/storage";
 
 import {
+  RemoteJobProgress,
+  type ReportProcessingProgress,
+} from "./remote-job-progress";
+import {
   remoteIfcJobSchema,
   remoteIfcOutcomeKey,
+  remoteIfcProgressKey,
   type IfcProcessingResult,
   type RemoteIfcJob,
   type RemoteIfcOutcome,
@@ -10,7 +15,10 @@ import {
 
 export interface IfcStreamArtifactBuilder {
   /** Process the original and store its artifact at the job's key. */
-  build(job: RemoteIfcJob): Promise<IfcProcessingResult>;
+  build(
+    job: RemoteIfcJob,
+    reportProgress: ReportProcessingProgress,
+  ): Promise<IfcProcessingResult>;
 }
 
 /** Run one attempt and publish its outcome where the web worker reads it. */
@@ -24,17 +32,25 @@ export async function runRemoteIfcJob(input: {
   if (await input.storage.statObject(outcomeKey)) return;
 
   const attempt = { jobId: job.jobId, attempt: job.attempt };
+  const progress = new RemoteJobProgress(
+    input.storage,
+    attempt,
+    remoteIfcProgressKey(job),
+  );
+  progress.report({ phase: "starting", percent: null });
   try {
     const original = await input.storage.statObject(job.originalObjectKey);
     if (!original || original.contentLength !== job.sizeBytes)
       throw new Error("IFC original is missing or incomplete");
-    const result = await input.artifacts.build(job);
+    const result = await input.artifacts.build(job, progress.report);
+    await progress.close();
     await writeOutcome(input.storage, outcomeKey, {
       ...attempt,
       status: "succeeded",
       result,
     });
   } catch (error) {
+    await progress.close();
     await writeOutcome(input.storage, outcomeKey, {
       ...attempt,
       status: "failed",
