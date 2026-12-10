@@ -25,8 +25,8 @@ import { readSiteHeight } from "./site-height";
 import {
   toBrowserMeshBatch,
   type IfcServerGeometryClient,
-  type ServerModelFrame,
 } from "./server-geometry";
+import type { ServerModelFrame } from "./server-model-source";
 import { readBytes, withStallLimit } from "./transfer";
 import type {
   IfcProcessingSnapshot,
