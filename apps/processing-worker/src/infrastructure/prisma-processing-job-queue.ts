@@ -16,6 +16,15 @@ type LeaseRow = {
 
 export class PrismaProcessingJobLeaseLostError extends Error {}
 
+/**
+ * A point cloud is unusable until its job succeeds, so the job drives its
+ * status. An IFC stays readable from its original whatever its job does.
+ */
+const statusOwnedByJob = {
+  kind: "point_cloud",
+  status: { not: "deleting" },
+} as const;
+
 export class PrismaProcessingJobQueue implements ProcessingJobQueue {
   constructor(private readonly database: MnemoPrismaDatabase) {}
 
@@ -58,7 +67,7 @@ export class PrismaProcessingJobQueue implements ProcessingJobQueue {
         await transaction.assets.updateMany({
           where: {
             id: { in: exhausted.map((row) => row.assetId) },
-            status: { not: "deleting" },
+            ...statusOwnedByJob,
           },
           data: {
             status: "failed",
@@ -104,7 +113,7 @@ export class PrismaProcessingJobQueue implements ProcessingJobQueue {
       if (!job) return null;
 
       await transaction.assets.updateMany({
-        where: { id: job.assetId, status: { not: "deleting" } },
+        where: { id: job.assetId, ...statusOwnedByJob },
         data: {
           status: "processing",
           error_message: null,
@@ -137,7 +146,7 @@ export class PrismaProcessingJobQueue implements ProcessingJobQueue {
         );
       }
       await transaction.assets.updateMany({
-        where: { id: row.assetId, status: { not: "deleting" } },
+        where: { id: row.assetId, ...statusOwnedByJob },
         data: {
           status: "ready",
           error_message: null,
@@ -174,7 +183,7 @@ export class PrismaProcessingJobQueue implements ProcessingJobQueue {
         );
       }
       await transaction.assets.updateMany({
-        where: { id: row.assetId, status: { not: "deleting" } },
+        where: { id: row.assetId, ...statusOwnedByJob },
         data: {
           status: exhausted ? "failed" : "processing",
           error_message: exhausted ? input.error : null,

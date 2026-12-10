@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/process-point-cloud-once.ts"],
+  entry: ["src/process-point-cloud-once.ts", "src/process-ifc-once.ts"],
   format: ["esm"],
   platform: "node",
   target: "node22",

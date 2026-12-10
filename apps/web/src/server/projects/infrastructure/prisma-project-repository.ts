@@ -171,7 +171,7 @@ export class PrismaProjectRepository implements ProjectRepository {
       });
       if (result.count === 0) return [];
 
-      const [assets, viewpoints, artifacts] = await Promise.all([
+      const [assets, viewpoints, artifacts, ifcArtifacts] = await Promise.all([
         transaction.assets.findMany({
           where: { project_id: projectId },
           select: { id: true, original_object_key: true },
@@ -183,6 +183,10 @@ export class PrismaProjectRepository implements ProjectRepository {
         transaction.point_cloud_processing_results.findMany({
           where: { assets: { project_id: projectId } },
           select: { copc_object_key: true },
+        }),
+        transaction.ifc_processing_results.findMany({
+          where: { assets: { project_id: projectId } },
+          select: { object_key: true },
         }),
       ]);
 
@@ -203,6 +207,7 @@ export class PrismaProjectRepository implements ProjectRepository {
                   : [],
               ),
               ...artifacts.map((artifact) => artifact.copc_object_key),
+              ...ifcArtifacts.map((artifact) => artifact.object_key),
             ],
             available_at: requestedAt,
           },

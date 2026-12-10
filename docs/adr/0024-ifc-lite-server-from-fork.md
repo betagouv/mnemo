@@ -39,6 +39,10 @@ The adapter restores the site rotation when the stream declares a
 `@ifc-lite/server-client` 4.0.1 decodes; a server major upgrade is a separate
 change.
 
+`server-v2.0.1-mnemo.2` adds, from the `mnemo/stream-geometry-cache-option`
+branch, the `IFC_STREAM_GEOMETRY_CACHE` option and a rooted data model that
+describes only the rows it keeps ([ADR 0026](0026-ifc-stream-artifact-in-object-storage.md)).
+
 ## Consequences
 
 - **Benefits:** site-rotated models align with the server engine as they do

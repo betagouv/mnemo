@@ -121,7 +121,11 @@ export class PrismaAssetRepository implements AssetRepository {
     return toAsset(row);
   }
 
-  async completeUpload(assetId: string, uploadedAt: Date) {
+  async completeUpload(
+    assetId: string,
+    uploadedAt: Date,
+    { processIfc }: { processIfc: boolean },
+  ) {
     return this.database.$transaction(async (transaction) => {
       const pending = await transaction.assets.findUnique({
         where: { id: assetId },
@@ -140,9 +144,15 @@ export class PrismaAssetRepository implements AssetRepository {
         where: { id: assetId },
       });
       if (!row) throw new Error("Asset update returned no record");
-      if (row.kind === "point_cloud") {
+      const jobType =
+        row.kind === "point_cloud"
+          ? ("process_point_cloud" as const)
+          : processIfc
+            ? ("process_ifc" as const)
+            : null;
+      if (jobType) {
         await transaction.processing_jobs.createMany({
-          data: [{ asset_id: row.id, type: "process_point_cloud" }],
+          data: [{ asset_id: row.id, type: jobType }],
           skipDuplicates: true,
         });
       }
@@ -154,7 +164,10 @@ export class PrismaAssetRepository implements AssetRepository {
     await this.database.$transaction(async (transaction) => {
       const row = await transaction.assets.findUnique({
         where: { id: assetId },
-        include: { point_cloud_processing_results: true },
+        include: {
+          point_cloud_processing_results: true,
+          ifc_processing_results: true,
+        },
       });
       if (!row) return;
       await transaction.$queryRaw`SELECT id FROM projects WHERE id = ${row.project_id}::uuid FOR UPDATE`;
@@ -188,16 +201,16 @@ export class PrismaAssetRepository implements AssetRepository {
         where: { id: assetId },
         data: { status: "deleting", updated_at: requestedAt },
       });
-      const result = row.point_cloud_processing_results;
+      const derivedObjectKeys = [
+        row.point_cloud_processing_results?.copc_object_key,
+        row.ifc_processing_results?.object_key,
+      ].filter((key) => key !== undefined);
       await transaction.deletion_jobs.createMany({
         data: [
           {
             resource_id: assetId,
             type: "delete_asset",
-            object_keys: [
-              row.original_object_key,
-              ...(result ? [result.copc_object_key] : []),
-            ],
+            object_keys: [row.original_object_key, ...derivedObjectKeys],
             available_at: requestedAt,
           },
         ],
