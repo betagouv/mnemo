@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 
+import { oneOffKinds } from "./application/one-off";
 import { remoteIfcJobSchema } from "./application/remote-ifc-protocol";
 import { remotePointCloudJobSchema } from "./application/remote-point-cloud-protocol";
 
@@ -29,7 +30,7 @@ function positiveInteger(name: string, fallback: number) {
 export function getIfcOneOffConfig() {
   return {
     job: remoteIfcJobSchema.parse(
-      JSON.parse(required("MNEMO_IFC_JOB")) as unknown,
+      JSON.parse(required(oneOffKinds.ifc.jobVariable)) as unknown,
     ),
     storage: storageConfig(),
     serverBinaryPath:
@@ -44,7 +45,7 @@ export function getIfcOneOffConfig() {
 export function getPointCloudOneOffConfig() {
   return {
     job: remotePointCloudJobSchema.parse(
-      JSON.parse(required("MNEMO_POINT_CLOUD_JOB")) as unknown,
+      JSON.parse(required(oneOffKinds.pointCloud.jobVariable)) as unknown,
     ),
     storage: storageConfig(),
     untwinePath:

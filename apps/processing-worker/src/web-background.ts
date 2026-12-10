@@ -70,12 +70,7 @@ export function startWebBackgroundJobs(
         repository: new PrismaPointCloudProcessingRepository(database),
         storage,
         launcher: {
-          launch: (job) =>
-            launcher.launch({
-              script: "process-point-cloud-once.js",
-              jobVariable: "MNEMO_POINT_CLOUD_JOB",
-              job,
-            }),
+          launch: (job) => launcher.launch({ kind: "pointCloud", job }),
         },
         pollIntervalMs: 5_000,
         resultTimeoutMs: pointCloudResultTimeoutMs,
@@ -92,14 +87,7 @@ export function startWebBackgroundJobs(
       process_ifc: createProcessRemoteIfcAssetHandler({
         repository: new PrismaIfcProcessingRepository(database),
         storage,
-        launcher: {
-          launch: (job) =>
-            launcher.launch({
-              script: "process-ifc-once.js",
-              jobVariable: "MNEMO_IFC_JOB",
-              job,
-            }),
-        },
+        launcher: { launch: (job) => launcher.launch({ kind: "ifc", job }) },
         pollIntervalMs: 5_000,
         resultTimeoutMs: ifcResultTimeoutMs,
         workerId: ifcWorkerId,

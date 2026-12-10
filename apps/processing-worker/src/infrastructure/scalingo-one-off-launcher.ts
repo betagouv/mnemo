@@ -1,4 +1,8 @@
-import type { OneOff, OneOffLauncher } from "../application/one-off";
+import {
+  oneOffKinds,
+  type OneOff,
+  type OneOffLauncher,
+} from "../application/one-off";
 
 export type ScalingoLauncherOptions = {
   apiToken: string;
@@ -16,7 +20,8 @@ export class ScalingoOneOffLauncher implements OneOffLauncher {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  async launch(oneOff: OneOff) {
+  async launch({ kind, job }: OneOff) {
+    const { script, jobVariable } = oneOffKinds[kind];
     const bearerToken = await this.getBearerToken();
     const response = await this.fetchImpl(
       `https://api.${this.options.region}.scalingo.com/v1/apps/${encodeURIComponent(this.options.app)}/run`,
@@ -28,8 +33,8 @@ export class ScalingoOneOffLauncher implements OneOffLauncher {
           Authorization: `Bearer ${bearerToken}`,
         },
         body: JSON.stringify({
-          command: `node dist/${oneOff.script}`,
-          env: { [oneOff.jobVariable]: JSON.stringify(oneOff.job) },
+          command: `node dist/${script}`,
+          env: { [jobVariable]: JSON.stringify(job) },
           size: this.options.size,
           detached: true,
         }),

@@ -58,23 +58,36 @@ export async function writeIfcStreamArtifact(
   let batchCount = 0;
   let end: Extract<IfcServerEvent, { type: "complete" }> | null = null;
   for await (const event of parse.events) {
-    if (event.type === "error") throw new Error(event.message);
-    if (event.type === "start") cacheKey = event.cacheKey;
-    if (event.type === "progress") onProgress?.(event.processed, event.total);
-    if (event.type === "complete") end = event;
-    if (event.type !== "batch") continue;
-    // Each batch builds on the ones before it: a gap would corrupt the rest.
-    if (event.number !== batchCount + 1)
-      throw new Error(
-        `The IFC stream sent batch ${event.number} after batch ${batchCount}`,
-      );
-    const bases = ifcStreamBatchBases(event);
-    await write(
-      ifcStreamFrameHeader("batch", bases.byteLength + event.bytes.byteLength),
-    );
-    await write(bases);
-    await write(event.bytes);
-    batchCount += 1;
+    switch (event.type) {
+      case "error":
+        throw new Error(event.message);
+      case "start":
+        cacheKey = event.cacheKey;
+        break;
+      case "progress":
+        onProgress?.(event.processed, event.total);
+        break;
+      case "complete":
+        end = event;
+        break;
+      case "batch": {
+        // Each batch builds on the ones before it: a gap would corrupt the rest.
+        if (event.number !== batchCount + 1)
+          throw new Error(
+            `The IFC stream sent batch ${event.number} after batch ${batchCount}`,
+          );
+        const bases = ifcStreamBatchBases(event);
+        await write(
+          ifcStreamFrameHeader(
+            "batch",
+            bases.byteLength + event.bytes.byteLength,
+          ),
+        );
+        await write(bases);
+        await write(event.bytes);
+        batchCount += 1;
+      }
+    }
   }
   if (!end || !cacheKey)
     throw new Error("The IFC stream ended without a complete result");
