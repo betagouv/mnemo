@@ -1,5 +1,6 @@
 import type { ObjectStorage } from "@mnemo/storage";
 
+import { watchLaunch } from "./one-off";
 import type { ProcessingJobHandler } from "./processing-job";
 import type { PointCloudProcessingRepository } from "./process-point-cloud-asset";
 import { RemoteJobProgressRelay } from "./remote-job-progress";
@@ -68,9 +69,15 @@ export function createProcessRemotePointCloudAssetHandler(input: {
     );
     // A reclaimed attempt gets a different key, so a late previous one-off
     // cannot publish the result of the current lease.
-    await input.launcher.launch(job);
+    const launch = watchLaunch(() => input.launcher.launch(job));
     const deadline = now().getTime() + input.resultTimeoutMs;
     while (now().getTime() < deadline) {
+      try {
+        launch.throwIfFailed();
+      } catch (error) {
+        await progress.clear();
+        throw error;
+      }
       const stored = await input.storage.statObject(outcomeKey);
       if (stored) {
         if (stored.contentLength > 16_384) {

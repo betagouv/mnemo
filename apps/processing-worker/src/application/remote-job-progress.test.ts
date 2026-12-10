@@ -200,4 +200,63 @@ describe("remote point-cloud progress", () => {
       );
     }
   });
+  it("relays point-cloud progress while a local launch is still running, and fails with it", async () => {
+    const target = storage();
+    target.statObject.mockImplementation(async (key: string) =>
+      key === remotePointCloudOutcomeKey(job)
+        ? null
+        : {
+            contentLength: key === job.originalObjectKey ? job.sizeBytes : 200,
+          },
+    );
+    target.readObject.mockResolvedValue(
+      new TextEncoder().encode(
+        JSON.stringify({
+          jobId: job.jobId,
+          attempt: job.attempt,
+          sequence: 1,
+          progress: update,
+        }),
+      ),
+    );
+    const repository = {
+      findPointCloudAsset: vi.fn(async () => ({ id: job.assetId, ...job })),
+      saveResult: vi.fn(async () => true),
+      saveProgress: vi.fn(async () => true),
+    };
+    const handler = createProcessRemotePointCloudAssetHandler({
+      repository,
+      storage: target,
+      launcher: {
+        // The converter runs, reports, then fails without an outcome.
+        launch: async () => {
+          await vi.waitFor(
+            () => expect(repository.saveProgress).toHaveBeenCalled(),
+            { interval: 1 },
+          );
+          throw new Error("Local one-off exited with code 1");
+        },
+      },
+      pollIntervalMs: 0,
+      resultTimeoutMs: 1000,
+      workerId: "worker",
+    });
+
+    await expect(
+      handler({
+        id: job.jobId,
+        assetId: job.assetId,
+        type: "process_point_cloud",
+        attempt: 2,
+        maxAttempts: 3,
+      }),
+    ).rejects.toThrow("exited with code 1");
+    expect(repository.saveProgress).toHaveBeenCalledWith(
+      update,
+      expect.anything(),
+    );
+    expect(target.deleteObject).toHaveBeenCalledWith(
+      remotePointCloudProgressKey(job),
+    );
+  });
 });

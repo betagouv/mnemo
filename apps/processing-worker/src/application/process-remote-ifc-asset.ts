@@ -1,6 +1,7 @@
 import type { ProcessingProgress } from "@mnemo/contracts/assets";
 import type { ObjectStorage } from "@mnemo/storage";
 
+import { watchLaunch } from "./one-off";
 import type { ProcessingJobHandler } from "./processing-job";
 import { RemoteJobProgressRelay } from "./remote-job-progress";
 import {
@@ -63,18 +64,9 @@ export function createProcessRemoteIfcAssetHandler(input: {
   const discard = (objectKey: string) =>
     storage.deleteObject(objectKey).catch(() => undefined);
 
-  /**
-   * Relay the progress the one-off publishes until its outcome is there. A
-   * local launch lasts as long as the one-off, a remote one only starts it:
-   * the wait runs beside the launch, and ends with it if it fails.
-   */
-  async function waitForOutcome(
-    job: RemoteIfcJob,
-    lease: IfcJobLease,
-    launched: Promise<void>,
-  ) {
-    const launch: { failure: { error: unknown } | null } = { failure: null };
-    launched.catch((error: unknown) => (launch.failure = { error }));
+  /** Launch the one-off and relay what it publishes until its outcome is there. */
+  async function launchAndWait(job: RemoteIfcJob, lease: IfcJobLease) {
+    const launch = watchLaunch(() => input.launcher.launch(job));
     const outcomeKey = remoteIfcOutcomeKey(job);
     const progress = new RemoteJobProgressRelay(
       storage,
@@ -85,7 +77,7 @@ export function createProcessRemoteIfcAssetHandler(input: {
     const deadline = now().getTime() + input.resultTimeoutMs;
     try {
       while (now().getTime() < deadline) {
-        if (launch.failure) throw launch.failure.error;
+        launch.throwIfFailed();
         const outcome = await readOutcome(storage, outcomeKey);
         if (outcome) {
           await discard(outcomeKey);
@@ -119,11 +111,7 @@ export function createProcessRemoteIfcAssetHandler(input: {
       attempt: lease.attempt,
       workerId: input.workerId,
     };
-    const outcome = await waitForOutcome(
-      job,
-      jobLease,
-      input.launcher.launch(job),
-    );
+    const outcome = await launchAndWait(job, jobLease);
     if (outcome.jobId !== job.jobId || outcome.attempt !== job.attempt)
       throw new Error("IFC result does not match its job attempt");
     if (outcome.status === "failed") throw new Error(outcome.error);
