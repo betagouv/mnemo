@@ -50,6 +50,7 @@ import {
   MovementPacing,
   restoreEvictedBatches,
 } from "./large-model-rendering";
+import { startRenderer } from "./renderer-start";
 import { SceneInteractions } from "./scene-interactions";
 import { entityBounds } from "./entity-bounds";
 import { StableIdSet } from "./stable-id-set";
@@ -1181,7 +1182,7 @@ export class IfcViewerController {
         });
       });
       await Promise.all([
-        this.renderer.init(),
+        startRenderer(this.renderer, () => this.disposed),
         this.modelLoader.initGeometry(),
       ]);
 
