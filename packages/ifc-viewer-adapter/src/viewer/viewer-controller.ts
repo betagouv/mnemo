@@ -45,6 +45,11 @@ import {
   type PointCloudPlacement,
 } from "./point-cloud-layers";
 import { switchProjectionAtVisibleSurface } from "./projection-switch";
+import {
+  configureLargeModelRendering,
+  MovementPacing,
+  restoreEvictedBatches,
+} from "./large-model-rendering";
 import { SceneInteractions } from "./scene-interactions";
 import { entityBounds } from "./entity-bounds";
 import { StableIdSet } from "./stable-id-set";
@@ -66,6 +71,10 @@ import type {
 } from "./viewer-types";
 
 const maxCanvasDimension = 8_192;
+
+/** A frame of the interactive loop, or one drawn to be copied (BCF snapshot). */
+type SceneFrame =
+  { kind: "interactive"; moving: boolean } | { kind: "capture" };
 
 export type ViewerPresetView = Parameters<
   ReturnType<Renderer["getCamera"]>["setPresetView"]
@@ -157,6 +166,8 @@ export class IfcViewerController {
   private lastFrameTime: number | null = null;
   private readonly frameHiddenIds = new StableIdSet();
   private readonly frameSelectedIds = new StableIdSet();
+  private readonly movementPacing = new MovementPacing();
+  private wasMoving = false;
   private unsubscribeDeviceLoss: (() => void) | null = null;
   private disposed = false;
   private readonly interactions: SceneInteractions;
@@ -1178,6 +1189,7 @@ export class IfcViewerController {
       // Before any geometry: repeated shapes are then culled per occurrence on
       // the GPU (out of view, too small, hidden) instead of drawn per template.
       this.renderer.setGpuInstancing(true);
+      configureLargeModelRendering(this.renderer);
 
       this.resizeObserver = this.runtime.createResizeObserver(() => {
         if (this.disposed) return;
@@ -1213,6 +1225,7 @@ export class IfcViewerController {
           queueFlushed = scene.flushPending(device, pipeline);
         }
       }
+      restoreEvictedBatches(this.renderer);
 
       const cameraAnimating = this.renderer.getCamera().update(delta);
       if (this.cameraRotationListeners.size > 0) {
@@ -1233,13 +1246,18 @@ export class IfcViewerController {
         );
       }
       this.pointCloudLayers.updateLod();
-      if (
-        queueFlushed ||
-        cameraAnimating ||
-        this.renderer.peekRenderRequest()
-      ) {
+      const moving = cameraAnimating || this.interactions.isInteracting;
+      // A movement renders at movement quality: redraw once it settles.
+      if (this.wasMoving && !moving) this.renderer.requestRender();
+      this.wasMoving = moving;
+      if (moving) this.movementPacing.observeMovement(delta);
+      const wanted =
+        queueFlushed || cameraAnimating || this.renderer.peekRenderRequest();
+      if (wanted && !(moving && this.movementPacing.skips(time))) {
         this.renderer.consumeRenderRequest();
-        this.renderScene();
+        const started = performance.now();
+        this.renderScene({ kind: "interactive", moving });
+        this.movementPacing.recordRender(time, performance.now() - started);
       }
 
       this.frameHandle = this.runtime.requestFrame(frame);
@@ -1248,11 +1266,16 @@ export class IfcViewerController {
     this.frameHandle = this.runtime.requestFrame(frame);
   }
 
-  private renderScene(restoreEvictedForCapture = false) {
+  private renderScene(frame: SceneFrame) {
     this.renderer.render({
-      restoreEvictedForCapture,
+      // A capture draws every element at full detail, whatever the GPU evicted.
+      ...(frame.kind === "capture"
+        ? { restoreEvictedForCapture: true }
+        : {
+            ...this.movementPacing.renderOptions,
+            isInteracting: frame.moving,
+          }),
       clearColor: this.backgroundColor,
-      isInteracting: this.interactions.isInteracting,
       selectedId:
         this.snapshot.selection && this.snapshot.activeModelId
           ? this.federation.toGlobalId(
@@ -1440,7 +1463,7 @@ export class IfcViewerController {
       ghostExceptIds: this.ghostExceptIds,
       hiddenIds: this.hiddenIds,
       colorOverrides: this.colorOverrides,
-      renderScene: () => this.renderScene(true),
+      renderScene: () => this.renderScene({ kind: "capture" }),
       bcfObjects: () => this.bcfObjects(),
       applyVisualPlan: (plan: IfcVisualPlan) => this.applyVisualPlan(plan),
       commitSelection: (selectedIds: number[]) => {

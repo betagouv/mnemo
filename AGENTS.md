@@ -116,6 +116,7 @@ app -> screens -> widgets -> features -> entities -> shared
 - Create the renderer once when the viewer mounts and dispose it once when it unmounts.
 - React state changes must issue commands to the existing controller and must not recreate or reframe the scene.
 - Initial framing happens only for an explicit load or user action.
+- `viewer/large-model-rendering.ts` turns on the renderer's large-model settings once, before any geometry loads: spatial batch chunking, distant level of detail, quantized vertices and a GPU residency budget. `MovementPacing` adapts the frames of a camera movement to the measured frame rate. Pass its options to the interactive loop only; a capture draws every element at full detail.
 - Point clouds must use LOD, octrees, streaming, and a point budget. Never load a large dataset naively into RAM/GPU.
 - Store layer transforms in PostgreSQL; store COPC point-cloud artifacts in S3/MinIO.
 

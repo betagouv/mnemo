@@ -39,13 +39,15 @@ function transformVectors(
 /**
  * Place streamed meshes in the scene. `bakedFrame` maps the engine's output to the
  * model's authored coordinates; `renderOrigin` is the Z-up offset removed from
- * project coordinates. Translation stays in each mesh's f64 origin, so that
+ * project coordinates. `siteHeight` is the height of the IfcSite placement, in
+ * metres: a storey elevation is counted from it, like the storey's own geometry. Translation stays in each mesh's f64 origin, so that
  * vertices keep their f32 precision at map coordinates.
  */
 export function createScenePlacement(
   alignment: SpatialAffineTransform | null,
   bakedFrame: BakedFrame,
   renderOrigin: SpatialFrameOffset,
+  siteHeight: number | null,
 ): ScenePlacement {
   const authoredToProject = alignment ?? identityFrame;
   const transform = composeFrames(authoredToProject, bakedFrame);
@@ -72,7 +74,12 @@ export function createScenePlacement(
   return {
     moves,
     elevation: (authored) =>
-      toScene(authoredToProject, bakedFrame.tx, authored, bakedFrame.tz)[1],
+      toScene(
+        authoredToProject,
+        bakedFrame.tx,
+        (siteHeight ?? 0) + authored,
+        bakedFrame.tz,
+      )[1],
     place: (mesh) =>
       moves
         ? {

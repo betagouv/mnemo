@@ -54,6 +54,8 @@ export class ArrivingGeometry {
         null,
         bakedFrame,
         projectOrigin(null, bakedFrame),
+        // The site height is read with the data model, once the geometry ends.
+        null,
       );
   }
 
