@@ -19,12 +19,14 @@ import {
   fromServerGeoreferencing,
   type IfcGeoreference,
 } from "../frame/georeferencing";
+import type { ModelInstances } from "./instanced-shapes";
 import { createServerDataStore } from "./server-data-store";
 import { readSiteHeight } from "./site-height";
 import {
   toBrowserMeshBatch,
   type IfcServerGeometryClient,
 } from "./server-geometry";
+import type { ServerModelFrame } from "./server-model-source";
 import { readBytes, withStallLimit } from "./transfer";
 import type {
   IfcProcessingSnapshot,
@@ -54,6 +56,13 @@ export type IfcReadSession = {
   /** Called once, before the first meshes. */
   reserveIds: (maxExpressId: number) => void;
   onMeshes: (meshes: MeshData[]) => void;
+  /**
+   * Called before the first meshes when the frame the model was baked in is
+   * known by then, which lets a model be placed as it streams.
+   */
+  onBakedFrame?: (frame: BakedFrame) => void;
+  /** Repeated shapes of a server-processed model, kept shared to draw them as instances. */
+  onInstances?: (instances: ModelInstances) => void;
 };
 
 type BrowserEngine = {
@@ -64,6 +73,13 @@ type BrowserEngine = {
 
 const serverReservedIds = 200_000_000;
 
+function serverBakedFrame({ metadata, site }: ServerModelFrame) {
+  const [x, y, z] = metadata.coordinate_info?.origin_shift ?? [0, 0, 0];
+  return site?.verticesInSiteFrame
+    ? sitePlacementFrame(site.placement)
+    : offsetFrame({ x, y, z });
+}
+
 /** The browser never downloads or parses an IFC that the Rust service processes. */
 export async function readServerIfc(
   client: IfcServerGeometryClient,
@@ -73,18 +89,19 @@ export async function readServerIfc(
   session.reserveIds(serverReservedIds);
   session.onProcessing();
   const { dataModel, maxExpressId, result, site } = await client.stream(
-    (batch) => session.onMeshes(toBrowserMeshBatch(batch.meshes)),
+    (batch) => {
+      session.onMeshes(toBrowserMeshBatch(batch.meshes));
+      if (batch.occurrences.length) session.onInstances?.(batch);
+    },
     session.signal,
     (fraction) => session.onScenePercent(Math.floor(fraction * 100)),
+    (frame) => session.onBakedFrame?.(serverBakedFrame(frame)),
   );
   session.signal.throwIfAborted();
   if (maxExpressId > serverReservedIds)
     throw new Error("Identifiants IFC hors de la plage de fédération.");
   const { metadata } = result;
-  const [x, y, z] = metadata.coordinate_info?.origin_shift ?? [0, 0, 0];
-  const bakedFrame = site?.verticesInSiteFrame
-    ? sitePlacementFrame(site.placement)
-    : offsetFrame({ x, y, z });
+  const bakedFrame = serverBakedFrame({ metadata, site });
   return {
     store: createServerDataStore(
       dataModel,

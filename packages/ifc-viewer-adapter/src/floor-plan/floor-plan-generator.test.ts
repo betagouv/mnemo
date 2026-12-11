@@ -35,7 +35,12 @@ function scene() {
   const context = {
     disposed: false,
     models: new Map([["asset", model]]),
-    renderer: { getScene: () => ({ getMeshDataPieces }) },
+    renderer: {
+      getScene: () => ({
+        getMeshDataPieces,
+        getInstancedMeshDataPieces: () => undefined,
+      }),
+    },
     federation: { fromGlobalId: () => null },
   } as unknown as Parameters<FloorPlanGenerator["generate"]>[0];
   return { context, pieces, getMeshDataPieces };

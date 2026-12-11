@@ -45,7 +45,14 @@ import {
   type PointCloudPlacement,
 } from "./point-cloud-layers";
 import { switchProjectionAtVisibleSurface } from "./projection-switch";
+import {
+  configureLargeModelRendering,
+  MovementPacing,
+  restoreEvictedBatches,
+} from "./large-model-rendering";
 import { SceneInteractions } from "./scene-interactions";
+import { entityBounds } from "./entity-bounds";
+import { StableIdSet } from "./stable-id-set";
 import { SectionController } from "../section/section-controller";
 import { createDefaultRuntime } from "./viewer-runtime";
 import { createEmptyViewerSnapshot } from "./viewer-snapshot";
@@ -64,6 +71,10 @@ import type {
 } from "./viewer-types";
 
 const maxCanvasDimension = 8_192;
+
+/** A frame of the interactive loop, or one drawn to be copied (BCF snapshot). */
+type SceneFrame =
+  { kind: "interactive"; moving: boolean } | { kind: "capture" };
 
 export type ViewerPresetView = Parameters<
   ReturnType<Renderer["getCamera"]>["setPresetView"]
@@ -153,6 +164,10 @@ export class IfcViewerController {
   > | null = null;
   private frameHandle: number | null = null;
   private lastFrameTime: number | null = null;
+  private readonly frameHiddenIds = new StableIdSet();
+  private readonly frameSelectedIds = new StableIdSet();
+  private readonly movementPacing = new MovementPacing();
+  private wasMoving = false;
   private unsubscribeDeviceLoss: (() => void) | null = null;
   private disposed = false;
   private readonly interactions: SceneInteractions;
@@ -738,7 +753,7 @@ export class IfcViewerController {
     const max = { x: -Infinity, y: -Infinity, z: -Infinity };
     let found = false;
     for (const id of model.meshIds) {
-      const bounds = this.renderer.getScene().getEntityBoundingBox(id);
+      const bounds = entityBounds(this.renderer.getScene(), id);
       if (!bounds) continue;
       found = true;
       for (const axis of ["x", "y", "z"] as const) {
@@ -1171,6 +1186,10 @@ export class IfcViewerController {
       ]);
 
       if (this.disposed) return;
+      // Before any geometry: repeated shapes are then culled per occurrence on
+      // the GPU (out of view, too small, hidden) instead of drawn per template.
+      this.renderer.setGpuInstancing(true);
+      configureLargeModelRendering(this.renderer);
 
       this.resizeObserver = this.runtime.createResizeObserver(() => {
         if (this.disposed) return;
@@ -1206,6 +1225,7 @@ export class IfcViewerController {
           queueFlushed = scene.flushPending(device, pipeline);
         }
       }
+      restoreEvictedBatches(this.renderer);
 
       const cameraAnimating = this.renderer.getCamera().update(delta);
       if (this.cameraRotationListeners.size > 0) {
@@ -1226,13 +1246,18 @@ export class IfcViewerController {
         );
       }
       this.pointCloudLayers.updateLod();
-      if (
-        queueFlushed ||
-        cameraAnimating ||
-        this.renderer.peekRenderRequest()
-      ) {
+      const moving = cameraAnimating || this.interactions.isInteracting;
+      // A movement renders at movement quality: redraw once it settles.
+      if (this.wasMoving && !moving) this.renderer.requestRender();
+      this.wasMoving = moving;
+      if (moving) this.movementPacing.observeMovement(delta);
+      const wanted =
+        queueFlushed || cameraAnimating || this.renderer.peekRenderRequest();
+      if (wanted && !(moving && this.movementPacing.skips(time))) {
         this.renderer.consumeRenderRequest();
-        this.renderScene();
+        const started = performance.now();
+        this.renderScene({ kind: "interactive", moving });
+        this.movementPacing.recordRender(time, performance.now() - started);
       }
 
       this.frameHandle = this.runtime.requestFrame(frame);
@@ -1241,11 +1266,16 @@ export class IfcViewerController {
     this.frameHandle = this.runtime.requestFrame(frame);
   }
 
-  private renderScene(restoreEvictedForCapture = false) {
+  private renderScene(frame: SceneFrame) {
     this.renderer.render({
-      restoreEvictedForCapture,
+      // A capture draws every element at full detail, whatever the GPU evicted.
+      ...(frame.kind === "capture"
+        ? { restoreEvictedForCapture: true }
+        : {
+            ...this.movementPacing.renderOptions,
+            isInteracting: frame.moving,
+          }),
       clearColor: this.backgroundColor,
-      isInteracting: this.interactions.isInteracting,
       selectedId:
         this.snapshot.selection && this.snapshot.activeModelId
           ? this.federation.toGlobalId(
@@ -1253,11 +1283,14 @@ export class IfcViewerController {
               this.snapshot.selection.expressId,
             )
           : null,
-      selectedIds: new Set([...this.selectedEntityIds, ...this.bcfPreviewIds]),
-      hiddenIds: new Set([
-        ...this.hiddenIds,
-        ...this.layerVisibility.hiddenIds,
-      ]),
+      selectedIds: this.frameSelectedIds.of(
+        this.selectedEntityIds,
+        this.bcfPreviewIds,
+      ),
+      hiddenIds: this.frameHiddenIds.of(
+        this.hiddenIds,
+        this.layerVisibility.hiddenIds,
+      ),
       isolatedIds: this.isolatedIds,
       ghostExceptIds: this.opaqueIds(),
       ghostAlpha: this.snapshot.visual.contextOpacity,
@@ -1305,7 +1338,7 @@ export class IfcViewerController {
     if (surface) return surface;
     // IFC-Lite can omit the surface point when large models use its CPU pick
     // fallback. Their retained entity bounds still provide an object pivot.
-    const bounds = this.renderer.getScene().getEntityBoundingBox(globalId);
+    const bounds = entityBounds(this.renderer.getScene(), globalId);
     return bounds
       ? {
           x: (bounds.min.x + bounds.max.x) / 2,
@@ -1430,7 +1463,7 @@ export class IfcViewerController {
       ghostExceptIds: this.ghostExceptIds,
       hiddenIds: this.hiddenIds,
       colorOverrides: this.colorOverrides,
-      renderScene: () => this.renderScene(true),
+      renderScene: () => this.renderScene({ kind: "capture" }),
       bcfObjects: () => this.bcfObjects(),
       applyVisualPlan: (plan: IfcVisualPlan) => this.applyVisualPlan(plan),
       commitSelection: (selectedIds: number[]) => {

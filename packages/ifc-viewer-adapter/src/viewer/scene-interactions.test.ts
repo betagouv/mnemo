@@ -167,6 +167,21 @@ describe("SceneInteractions", () => {
     },
   );
 
+  it("counts a wheel zoom as a movement until the wheel rests", () => {
+    const { dispatch, interactions } = createOrbitHarness();
+    const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    expect(interactions.isInteracting).toBe(false);
+
+    dispatch("wheel", { deltaY: -120 });
+    now.mockReturnValue(1_100);
+    expect(interactions.isInteracting).toBe(true);
+    now.mockReturnValue(1_151);
+    expect(interactions.isInteracting).toBe(false);
+
+    now.mockRestore();
+    interactions.detach();
+  });
+
   it.each(["miss", "failure"])(
     "keeps navigation usable after a pick %s",
     async (result) => {

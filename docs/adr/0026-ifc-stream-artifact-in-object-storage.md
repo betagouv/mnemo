@@ -72,8 +72,30 @@ the current object of each asset, and asset and project deletion remove it.
 The job never changes the asset's status: an IFC stays readable from its
 original through the live stream, whatever the job does.
 
-This decision does not yet change how the viewer reads a model, process the
-models uploaded before it, or remove the permanent IFC container.
+The viewer asks an authorized Next.js route for the artifact first, and
+replays it through the pipeline of its browser cache. Without an artifact it
+can read, it asks for a live parse as before.
+
+The viewer reads the artifact in slices of 32 MiB (HTTP `Range`), each checked
+against the permissions again. The scene and the browser copy set the pace of
+the reading: on a 2.8 GB artifact, one long response was cut after a few
+minutes by a reader slower than the network. A slice that fails is asked
+again, and the `ETag` of the first slice (`If-Match`) stops a reading whose
+artifact was replaced meanwhile.
+
+The viewer decodes the batches in order, since each builds on the shapes of
+the ones before. A shape placed at least eight times with an opaque colour
+stays shared and is handed to the renderer as GPU instances; the others are
+expanded into meshes. The server writes a shape around its first occurrence,
+so each template is centred on its bounding box and that offset folded into
+its occurrences: the renderer culls an occurrence from the bounding sphere of
+its template. The decoders are exported from `@ifc-lite/server-client` by a
+pnpm patch, until
+[LTplus-AG/ifc-lite#13181](https://github.com/LTplus-AG/ifc-lite/pull/13181)
+is released.
+
+This decision does not process the models uploaded before it, or remove the
+permanent IFC container.
 
 ## Consequences
 
@@ -87,8 +109,7 @@ models uploaded before it, or remove the permanent IFC container.
   artifact on its disk before uploading it, since object storage needs its
   length. A failed job is not reported to the user while the live stream
   remains the reading path.
-- **Follow-up:** serve the artifact to the viewer with the live stream as a
-  fallback; process existing models and reprocess on a new server release;
+- **Follow-up:** process existing models and reprocess on a new server release;
   report processing on the project page; then scale the permanent IFC
   container to zero.
 
@@ -98,11 +119,17 @@ In a cgroup limited to 8 GB without swap, the one-off processed the 1.2 GB
 model in 48 s with a peak of 5.6 GB for the whole group, and wrote a 355 MB
 artifact of 4,122 batches to the local bucket. The server alone peaks at
 3.0 GB and 2.8 GB on the 657 MB and 559 MB models of the same project. A
-browser test uploads a large IFC and reads the artifact produced by the
-real server. Unit and PostgreSQL tests cover the format, the job protocol,
+browser test uploads a large IFC, reads the artifact produced by the real
+server and opens the viewer from it without a live parse. Unit and PostgreSQL tests cover the format, the job protocol,
 the lease guard, deletion and the unchanged asset status.
 
 Not measured on Scalingo: the memory and disk of a real one-off container.
+
+With the renderer's large-model settings, the four models of the reference
+project (2.6 GB of IFC, 794 MB of artifacts) open in about 90 s from a
+development server and orbit at 44 frames per second on an integrated GPU, on
+a 3056×1576 canvas, with a 4.4 GB tab. A storey plan of a model drawn with
+instances is the same as the plan of its expanded meshes.
 
 Revisit if artifacts become a storage cost issue, or if the viewer needs
 random access to batches instead of the stream order.

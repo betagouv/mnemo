@@ -45,7 +45,11 @@ test("reopens a server-processed IFC from the browser cache without the network"
 
   const serverRequests: string[] = [];
   page.on("request", (request) => {
-    if (/\/ifc\/(stream|data-model)$/.test(new URL(request.url()).pathname))
+    if (
+      /\/ifc\/(artifact|stream|data-model)$/.test(
+        new URL(request.url()).pathname,
+      )
+    )
       serverRequests.push(new URL(request.url()).pathname);
   });
   const canvas = page.locator(
@@ -54,7 +58,8 @@ test("reopens a server-processed IFC from the browser cache without the network"
 
   await gotoHydrated(page, `${href}/viewer`);
   await expect(canvas).toBeVisible({ timeout: 180_000 });
-  expect(serverRequests.some((path) => path.endsWith("/stream"))).toBe(true);
+  // The stored processing when it is ready, a live parse otherwise.
+  expect(serverRequests.some((path) => path.endsWith("/artifact"))).toBe(true);
   // The copy is written once the model is shown.
   await expect
     .poll(() =>

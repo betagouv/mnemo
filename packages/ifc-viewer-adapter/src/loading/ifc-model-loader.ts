@@ -1,12 +1,9 @@
-import type {
-  GeometryProcessor,
-  MeshData,
-  SpatialFrameOffset,
-} from "@ifc-lite/geometry";
+import type { GeometryProcessor, SpatialFrameOffset } from "@ifc-lite/geometry";
 import type { IfcDataStore, IfcParser } from "@ifc-lite/parser";
 import type { FederationRegistry, Renderer } from "@ifc-lite/renderer";
 
 import type { IfcBimIndex } from "./bim-index";
+import { ArrivingGeometry } from "./arriving-geometry";
 import { FederatedMeshes } from "./federated-meshes";
 import { classifyIfcGeoreferencing } from "../frame/georeferencing";
 import {
@@ -15,14 +12,13 @@ import {
   type IfcContent,
   type IfcReadSession,
 } from "./ifc-engines";
-import type { ModelAlignment } from "../frame/model-alignment";
+import type { ModelAlignment, ModelAnchor } from "../frame/model-alignment";
 import type { ProjectFrame } from "../frame/project-frame";
 import {
   createScenePlacement,
   projectOrigin,
   type ScenePlacement,
 } from "../frame/scene-placement";
-import { nextTask } from "./transfer";
 import type {
   IfcModelSnapshot,
   IfcProcessingSnapshot,
@@ -70,13 +66,6 @@ function errorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
     : "Le chargement de la maquette a échoué.";
-}
-
-const placedBatchSize = 500;
-
-function* batches<T>(items: readonly T[], size: number) {
-  for (let start = 0; start < items.length; start += size)
-    yield items.slice(start, start + size);
 }
 
 type PlacedModel = {
@@ -156,13 +145,11 @@ export class IfcModelLoader {
     );
 
     try {
-      // Georeferencing and RTC are complete only when the geometry ends. Show the
-      // first model progressively when its coordinates are the project's, and hold
-      // the others until they can be placed.
-      const progressive =
+      const geometry = new ArrivingGeometry(
+        meshes,
         !this.sceneOrigin &&
-        this.host.projectFrame.keepsAuthoredCoordinates(input.assetId);
-      const authored: MeshData[] = [];
+          this.host.projectFrame.keepsAuthoredCoordinates(input.assetId),
+      );
       const content = await this.read(input, {
         signal,
         onProcessing: () => {
@@ -179,30 +166,25 @@ export class IfcModelLoader {
             this.host.updateModelSnapshot(input.assetId, { percent });
         },
         reserveIds: (maxExpressId) => meshes.reserveIds(maxExpressId),
+        onBakedFrame: (bakedFrame) => geometry.placeFrom(bakedFrame),
         onMeshes: (batch) => {
           if (signal.aborted) return;
-          for (const mesh of batch) authored.push(mesh);
+          geometry.addMeshes(batch);
           this.countMeshes(input.assetId, batch.length);
-          if (progressive) meshes.add(batch);
+        },
+        onInstances: (instances) => {
+          if (signal.aborted) return;
+          geometry.addInstances(instances);
+          this.countMeshes(input.assetId, instances.occurrences.length);
         },
       });
       const placed = await this.position(
         input.assetId,
         content,
-        authored,
+        geometry.anchors,
         signal,
       );
-      // A model shown as it streamed may still have to move: the server reveals
-      // a site-local bake's rotation only with its last event, and another
-      // session may have pinned the project frame meanwhile.
-      const replace = progressive && placed.placement.moves;
-      if (replace) meshes.withdraw();
-      if (!progressive || replace)
-        for (const batch of batches(authored, placedBatchSize)) {
-          meshes.add(batch.map(placed.placement.place));
-          await nextTask();
-          signal.throwIfAborted();
-        }
+      await geometry.settle(placed.placement, signal);
       this.sceneOrigin = placed.origin;
       await this.consolidateScene(signal);
       this.publish(input.assetId, content, meshes, placed);
@@ -245,7 +227,7 @@ export class IfcModelLoader {
   private async position(
     assetId: string,
     { georeference, lengthUnitScale, bakedFrame, siteHeight }: IfcContent,
-    meshes: readonly MeshData[],
+    meshes: readonly ModelAnchor[],
     signal: AbortSignal,
   ): Promise<PlacedModel & { origin: SpatialFrameOffset }> {
     const { transform, issues } = await this.host.projectFrame.position({
@@ -260,7 +242,12 @@ export class IfcModelLoader {
     const origin = this.sceneOrigin ?? projectOrigin(transform, bakedFrame);
     return {
       origin,
-      placement: createScenePlacement(transform, bakedFrame, origin),
+      placement: createScenePlacement(
+        transform,
+        bakedFrame,
+        origin,
+        siteHeight,
+      ),
       issues,
     };
   }

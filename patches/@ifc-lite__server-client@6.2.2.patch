@@ -1,0 +1,25 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 1f4ba86583ce7e4fd9ab79d855c3ab49967f37b0..27cd862442b5ee7ca75c39322e56080b13e8e9d9 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -29,5 +29,7 @@ export * from './types.js';
+ export { IfcServerError } from './server-error.js';
+ export { decodeParquetGeometry, decodeParquetGeometryShapes, decodeOptimizedParquetGeometry, isParquetAvailable } from './parquet-decoder.js';
+ export type { SharedShape, SharedShapeGeometry, SharedShapeOccurrence } from './parquet-shared-shapes.js';
++export { SharedShapeTracker } from './parquet-shared-shapes.js';
++export { StreamShapeStore, decodeCrossBatch, decodeCrossBatchShapes } from './parquet-stream-shapes.js';
+ export { decodeDataModel, ServerEntityIndex, type ServerEntityColumns, type EntityMetadata, type DataModel, type Quantity, type QuantitySet, type ClassificationAssociation, type MaterialAssociation, type DocumentAssociation, } from './data-model-decoder.js';
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/dist/index.js b/dist/index.js
+index 74882c0e1a3073c7b8d849608a8d2d72598be742..f52acc652ac21f69314f9e73ec0c28f628fe2d11 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -31,5 +31,7 @@ export { assertProcessedModelHash, isProcessedModelRef, normalizeProcessedModelH
+ export * from './types.js';
+ export { IfcServerError } from './server-error.js';
+ export { decodeParquetGeometry, decodeParquetGeometryShapes, decodeOptimizedParquetGeometry, isParquetAvailable } from './parquet-decoder.js';
++export { SharedShapeTracker } from './parquet-shared-shapes.js';
++export { StreamShapeStore, decodeCrossBatch, decodeCrossBatchShapes } from './parquet-stream-shapes.js';
+ export { decodeDataModel, ServerEntityIndex, } from './data-model-decoder.js';
+ //# sourceMappingURL=index.js.map

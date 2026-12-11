@@ -240,9 +240,12 @@ export async function alignModel(
   };
 }
 
+/** What centring a model reads of a mesh: one of its points. */
+export type ModelAnchor = Pick<MeshData, "origin" | "positions">;
+
 /** Centre of the authored geometry in Y-up metres. */
 export function modelCenter(
-  meshes: readonly MeshData[],
+  meshes: readonly ModelAnchor[],
   bakedFrame: BakedFrame,
 ): Point {
   const min = [Infinity, Infinity, Infinity];

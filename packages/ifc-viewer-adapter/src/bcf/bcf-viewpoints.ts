@@ -1,3 +1,4 @@
+import { entityBounds } from "../viewer/entity-bounds";
 import type { BcfSceneComponent } from "./bcf-components";
 import {
   createViewpoint,
@@ -286,7 +287,7 @@ export function computeSceneBcfMarkers(
       (guid) => {
         const ids = idsByGuid.get(guid) ?? [];
         return ids.length === 1
-          ? context.renderer.getScene().getEntityBoundingBox(ids[0]!)
+          ? entityBounds(context.renderer.getScene(), ids[0]!)
           : null;
       },
       { targetDistance: topic.targetDistance },

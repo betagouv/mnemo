@@ -8,6 +8,9 @@ type SceneInteractionsHost = {
   getCursor?: () => string;
 };
 
+/** A wheel zoom has no end event: it lasts until the wheel has rested this long. */
+const wheelRestMs = 150;
+
 /** Owns canvas gestures; BIM selection is delegated to the scene controller. */
 export class SceneInteractions {
   private mode: "orbit" | "pan" | null = null;
@@ -18,11 +21,15 @@ export class SceneInteractions {
   private x = 0;
   private y = 0;
   private pendingOrbit: { x: number; y: number } | null = null;
+  private lastWheelTime = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly host: SceneInteractionsHost) {}
 
+  /** True during a drag, and during a wheel zoom until the wheel rests. */
   get isInteracting() {
-    return this.mode !== null;
+    return (
+      this.mode !== null || performance.now() - this.lastWheelTime < wheelRestMs
+    );
   }
 
   attach() {
@@ -175,6 +182,7 @@ export class SceneInteractions {
   private readonly onWheel = (event: WheelEvent) => {
     event.preventDefault();
     this.flushOrbit();
+    this.lastWheelTime = performance.now();
     const bounds = this.host.canvas.getBoundingClientRect();
     this.host.renderer.getCamera().zoom(
       event.deltaY,
