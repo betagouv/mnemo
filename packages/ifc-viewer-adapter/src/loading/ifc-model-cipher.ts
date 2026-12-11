@@ -1,17 +1,16 @@
-import type { IfcServerRecording } from "./ifc-model-cache";
-
-/** A recording as stored: every part encrypted under a key of its own. */
-export type SealedRecording = {
+/**
+ * Encrypts and decrypts the parts of one copy, each under its own number, so
+ * that a copy is written and read one part at a time.
+ */
+export type CopyCipher = {
   /** Random salt that derives this copy's key from the member's secret. */
   salt: ArrayBuffer;
-  /** Stream metadata, as JSON. */
-  header: ArrayBuffer;
-  dataModel: ArrayBuffer;
-  batches: ArrayBuffer[];
+  seal(part: number, data: BufferSource): Promise<ArrayBuffer>;
+  /** Rejects when the secret changed or the part was altered or moved. */
+  open(part: number, data: ArrayBuffer): Promise<ArrayBuffer>;
 };
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 
 function decodeBase64(value: string) {
   const binary = atob(value);
@@ -47,49 +46,25 @@ async function copyKey(secret: string, assetId: string, salt: ArrayBuffer) {
   );
 }
 
-/** 96-bit IV: a counter of the parts encrypted under the copy's own key. */
+/** 96-bit IV: the number of the part, never used twice under a copy's key. */
 function iv(part: number) {
   const bytes = new Uint8Array(12);
   new DataView(bytes.buffer).setUint32(8, part);
   return bytes;
 }
 
-export async function sealRecording(
+/** The cipher of a new copy, or of a stored one when given its salt. */
+export async function createCopyCipher(
   secret: string,
   assetId: string,
-  { batches, dataModel, ...header }: IfcServerRecording,
-): Promise<SealedRecording> {
-  const salt = crypto.getRandomValues(new Uint8Array(16)).buffer;
+  salt: ArrayBuffer = crypto.getRandomValues(new Uint8Array(16)).buffer,
+): Promise<CopyCipher> {
   const key = await copyKey(secret, assetId, salt);
-  const seal = (part: number, data: BufferSource) =>
-    crypto.subtle.encrypt({ name: "AES-GCM", iv: iv(part) }, key, data);
   return {
     salt,
-    header: await seal(0, encoder.encode(JSON.stringify(header))),
-    dataModel: await seal(1, dataModel),
-    batches: await Promise.all(
-      batches.map((batch, index) => seal(index + 2, batch)),
-    ),
-  };
-}
-
-/** Rejects when the secret changed or the copy was altered. */
-export async function openRecording(
-  secret: string,
-  assetId: string,
-  sealed: SealedRecording,
-): Promise<IfcServerRecording> {
-  const key = await copyKey(secret, assetId, sealed.salt);
-  const open = (part: number, data: ArrayBuffer) =>
-    crypto.subtle.decrypt({ name: "AES-GCM", iv: iv(part) }, key, data);
-  const header = JSON.parse(
-    decoder.decode(await open(0, sealed.header)),
-  ) as Omit<IfcServerRecording, "batches" | "dataModel">;
-  return {
-    ...header,
-    dataModel: await open(1, sealed.dataModel),
-    batches: await Promise.all(
-      sealed.batches.map((batch, index) => open(index + 2, batch)),
-    ),
+    seal: (part, data) =>
+      crypto.subtle.encrypt({ name: "AES-GCM", iv: iv(part) }, key, data),
+    open: (part, data) =>
+      crypto.subtle.decrypt({ name: "AES-GCM", iv: iv(part) }, key, data),
   };
 }

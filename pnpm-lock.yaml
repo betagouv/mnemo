@@ -15,6 +15,11 @@ overrides:
   uuid: 11.1.1
   vite: 8.2.4
 
+patchedDependencies:
+  '@ifc-lite/server-client@6.2.2':
+    hash: a37f914f215ac79610e6373c465e4867b6d548855a73f9db4d58bf5b9f20bcc4
+    path: patches/@ifc-lite__server-client@6.2.2.patch
+
 importers:
 
   .:
@@ -317,7 +322,7 @@ importers:
         version: 9.0.0(@luma.gl/shadertools@9.4.2(@luma.gl/core@9.4.2))
       '@ifc-lite/server-client':
         specifier: 6.2.2
-        version: 6.2.2(apache-arrow@21.2.0)(parquet-wasm@0.9.0)
+        version: 6.2.2(patch_hash=a37f914f215ac79610e6373c465e4867b6d548855a73f9db4d58bf5b9f20bcc4)(apache-arrow@21.2.0)(parquet-wasm@0.9.0)
       '@ifc-lite/wasm':
         specifier: https://github.com/boehm-e/ifc-lite/releases/download/wasm-v16.0.0-mnemo.1/ifc-lite-wasm-16.0.0-mnemo.1.tgz
         version: https://github.com/boehm-e/ifc-lite/releases/download/wasm-v16.0.0-mnemo.1/ifc-lite-wasm-16.0.0-mnemo.1.tgz
@@ -7303,7 +7308,7 @@ snapshots:
       '@ifc-lite/parser': 11.4.3
       '@ifc-lite/regex-guard': 0.3.0
 
-  '@ifc-lite/server-client@6.2.2(apache-arrow@21.2.0)(parquet-wasm@0.9.0)':
+  '@ifc-lite/server-client@6.2.2(patch_hash=a37f914f215ac79610e6373c465e4867b6d548855a73f9db4d58bf5b9f20bcc4)(apache-arrow@21.2.0)(parquet-wasm@0.9.0)':
     optionalDependencies:
       apache-arrow: 21.2.0
       parquet-wasm: 0.9.0

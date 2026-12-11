@@ -59,16 +59,25 @@ project, asset, size, last use), never the secret. A copy that cannot be opened
 
 **Storage.**
 
-- A copy is written only after the data model decodes.
-- One copy never exceeds 1.5 GiB, 128 MiB of origin quota stay free, and the
-  least recently used copies are evicted first. A copy that cannot fit is not
-  written, and nothing is evicted for it.
-- Opening a project removes other accounts' copies and the project's copies of
-  deleted models. Signing out removes every copy.
+- A copy is written one encrypted batch at a time while the model loads, and
+  read back the same way: the browser never holds a model whole in memory for
+  its copy, whatever its size. The copy becomes readable when it is committed,
+  after the data model decodes.
+- 128 MiB of origin quota stay free, and the least recently used copies are
+  evicted first. When the server announces the size of a model, a copy that
+  cannot fit is not started, and nothing is evicted for it. Otherwise the copy
+  is given up as soon as the free space runs out.
+- Opening a project removes other accounts' copies, the project's copies of
+  deleted models, and what an unfinished load left. Signing out removes every
+  copy.
 
 **Decoding.** Parquet batches are decoded in a dedicated Web Worker, on the
 network and cache paths alike, and handed to the scene in groups of at most
-16 ms. When the worker cannot run, the main thread decodes instead.
+16 ms. When the worker cannot run, the main thread decodes instead. The
+batches of a stored processing share shapes
+([ADR 0026](0026-ifc-stream-artifact-in-object-storage.md)): the copy keeps
+them as stored, the worker decodes them in order, and the main thread can
+take over only while the worker has answered none of them.
 
 ## Consequences
 

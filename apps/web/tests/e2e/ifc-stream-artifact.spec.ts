@@ -18,7 +18,22 @@ function requiredEnv(name: string) {
   return value;
 }
 
-test("keeps the server processing of a large IFC beside its original", async ({
+test.use({
+  viewport: { width: 1440, height: 1000 },
+  launchOptions: {
+    args: [
+      "--enable-unsafe-webgpu",
+      "--enable-features=Vulkan",
+      "--use-vulkan=swiftshader",
+      "--use-angle=swiftshader",
+      "--disable-vulkan-surface",
+      "--ignore-gpu-blocklist",
+      "--enable-gpu",
+    ],
+  },
+});
+
+test("keeps the server processing of a large IFC and opens the viewer from it", async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -112,6 +127,20 @@ test("keeps the server processing of a large IFC beside its original", async ({
     expect(Number(result.size_bytes)).toBe(artifactBytes);
     // A Parquet data model, not the server's "still processing" answer.
     expect(dataModelBytes).toBeGreaterThan(10_000);
+
+    // The viewer reads the stored processing: no live parse is asked.
+    const ifcRequests = new Map<string, number>();
+    page.on("response", (response) => {
+      const route = /\/ifc\/(artifact|stream|data-model)$/.exec(
+        new URL(response.url()).pathname,
+      )?.[1];
+      if (route) ifcRequests.set(route, response.status());
+    });
+    await gotoHydrated(page, `${href}/viewer`);
+    await expect(
+      page.locator('canvas[aria-label^="Vue 3D"][data-phase="ready"]'),
+    ).toBeVisible({ timeout: 180_000 });
+    expect([...ifcRequests]).toEqual([["artifact", 206]]);
   } finally {
     await database.close();
   }

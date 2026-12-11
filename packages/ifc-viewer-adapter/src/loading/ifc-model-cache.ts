@@ -1,12 +1,16 @@
 import type { ParquetStreamResult } from "@ifc-lite/server-client";
 
+import { createCopyCipher } from "./ifc-model-cipher";
 import {
-  openRecording,
-  sealRecording,
-  type SealedRecording,
-} from "./ifc-model-cipher";
+  createIfcModelCopyStore,
+  dataModelPart,
+  firstBatchPart,
+  headerPart,
+  type CopyEntryRecord,
+  type CopyId,
+  type IfcModelCopyStore,
+} from "./ifc-model-copy-store";
 
-/** What the IFC server sent for one model, kept encoded to replay it offline. */
 export type ServerSite = {
   /** IfcSite ObjectPlacement, column-major, Z up, metres. */
   placement: number[];
@@ -14,6 +18,7 @@ export type ServerSite = {
   verticesInSiteFrame: boolean;
 };
 
+/** What the IFC server sent for one model, beside its geometry batches. */
 export type IfcServerRecording = {
   maxExpressId: number;
   cacheKey: string;
@@ -21,9 +26,30 @@ export type IfcServerRecording = {
   metadata: ParquetStreamResult["metadata"];
   /** The IfcSite placement the server reported, if any. */
   site: ServerSite | null;
-  /** Parquet geometry batches, in arrival order. */
-  batches: ArrayBuffer[];
+  /**
+   * Whether the batches share shapes, as the stored processing writes them:
+   * each then starts with where its rows begin and is read after the others.
+   */
+  sharedShapes: boolean;
   dataModel: ArrayBuffer;
+};
+
+/** A stored model, kept encoded to replay it offline. */
+export type IfcModelCopy = IfcServerRecording & {
+  batchCount: number;
+  /** Parquet geometry batches in arrival order, read one at a time. */
+  batches(): AsyncIterable<ArrayBuffer>;
+};
+
+/**
+ * A copy written while the model loads, one batch at a time, so that the
+ * model is never held whole in memory. It becomes readable once committed.
+ */
+export type IfcModelCopyWriter = {
+  /** Never rejects: a batch that cannot be stored only gives up the copy. */
+  add(batch: ArrayBuffer): Promise<void>;
+  commit(recording: IfcServerRecording): Promise<void>;
+  abandon(): Promise<void>;
 };
 
 /** Whose copies a cache entry belongs to. */
@@ -36,11 +62,15 @@ export type IfcModelCacheAccess = IfcModelCacheScope & { secret: string };
 export type IfcModelCacheEntry = IfcModelCacheAccess & { assetId: string };
 
 export type IfcModelCache = {
-  read(entry: IfcModelCacheEntry): Promise<IfcServerRecording | null>;
-  write(
+  read(entry: IfcModelCacheEntry): Promise<IfcModelCopy | null>;
+  /**
+   * Start a copy, or null when the model cannot fit. `expectedBytes` is the
+   * size of the model when the server announces it.
+   */
+  begin(
     entry: IfcModelCacheEntry,
-    recording: IfcServerRecording,
-  ): Promise<void>;
+    expectedBytes?: number,
+  ): Promise<IfcModelCopyWriter | null>;
   remove(entry: IfcModelCacheEntry): Promise<void>;
   /** Drop other accounts' entries, and this project's models no longer listed. */
   prune(
@@ -50,54 +80,20 @@ export type IfcModelCache = {
   clear(): Promise<void>;
 };
 
-const databaseName = "mnemo-ifc-models";
-const databaseVersion = 1;
-const entryStore = "entries";
-const payloadStore = "payloads";
 /** Bump when the recording changes shape or older recordings must be discarded. */
-const ifcRecordingFormat = 4;
-/** One model never takes the whole origin quota. */
-const entryMaxBytes = 1.5 * 1024 ** 3;
+const ifcRecordingFormat = 6;
 /** Free space kept after a write, so that the origin never runs out. */
 export const ifcCacheQuotaHeadroomBytes = 128 * 1024 ** 2;
 
-/** Stored beside each copy, in clear: identifiers only, never the secret. */
-type EntryRecord = IfcModelCacheScope & {
-  assetId: string;
-  key: string;
-  format: number;
-  bytes: number;
-  lastUsedAt: number;
-};
-type PayloadRecord = { key: string; sealed: SealedRecording };
+type RecordingHeader = Omit<IfcServerRecording, "dataModel">;
 
 const entryKey = ({ ownerId, assetId }: IfcModelCacheEntry) =>
   `${ownerId}/${assetId}`;
-
-function sealedBytes({ salt, header, dataModel, batches }: SealedRecording) {
-  return batches.reduce(
-    (total, batch) => total + batch.byteLength,
-    salt.byteLength + header.byteLength + dataModel.byteLength,
-  );
-}
-
-function completion(transaction: IDBTransaction) {
-  return new Promise<void>((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error);
-  });
-}
-
-function result<T>(request: IDBRequest<T>) {
-  return new Promise<T>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
+const copyName = ({ key, copy }: CopyId) => `${key}/${copy}`;
 
 type CacheEnvironment = {
   indexedDB: IDBFactory;
+  keyRange: typeof IDBKeyRange;
   /** Free bytes left in the origin quota; Infinity when unknown. */
   availableBytes: () => Promise<number>;
   now: () => number;
@@ -114,63 +110,149 @@ async function availableQuotaBytes() {
   return Infinity;
 }
 
+/** Decrypt what opens a copy; its batches are then read one at a time. */
+async function openCopy(
+  store: IfcModelCopyStore,
+  entry: IfcModelCacheEntry,
+  record: CopyEntryRecord,
+): Promise<IfcModelCopy> {
+  const cipher = await createCopyCipher(
+    entry.secret,
+    entry.assetId,
+    record.salt,
+  );
+  const open = async (part: number) =>
+    cipher.open(part, await store.part(record, part));
+  const header = JSON.parse(
+    new TextDecoder().decode(await open(headerPart)),
+  ) as RecordingHeader;
+  const { batchCount } = record;
+  return {
+    ...header,
+    dataModel: await open(dataModelPart),
+    batchCount,
+    async *batches() {
+      for (let index = 0; index < batchCount; index += 1)
+        yield await open(firstBatchPart + index);
+    },
+  };
+}
+
+/**
+ * Write a copy part by part, in order. `release` is called once the copy is
+ * committed or given up.
+ */
+function createCopyWriter(
+  store: IfcModelCopyStore,
+  entry: IfcModelCacheEntry,
+  cipher: Awaited<ReturnType<typeof createCopyCipher>>,
+  id: CopyId,
+  { availableBytes, now }: Pick<CacheEnvironment, "availableBytes" | "now">,
+  release: () => void,
+): IfcModelCopyWriter {
+  let batchCount = 0;
+  let bytes = 0;
+  let givenUp = false;
+  /** Parts are stored in order, one at a time. */
+  let stored = Promise.resolve();
+
+  async function giveUp() {
+    givenUp = true;
+    release();
+    await store.removeCopy(id).catch(() => undefined);
+  }
+
+  async function sealed(part: number, plain: BufferSource) {
+    const data = await cipher.seal(part, plain);
+    bytes += data.byteLength;
+    return { ...id, part, data };
+  }
+
+  return {
+    add(batch) {
+      const part = firstBatchPart + batchCount;
+      batchCount += 1;
+      stored = stored.then(async () => {
+        if (givenUp) return;
+        try {
+          // The size of a live parse is unknown until its last batch.
+          if ((await availableBytes()) < ifcCacheQuotaHeadroomBytes)
+            return await giveUp();
+          await store.putParts([await sealed(part, batch)]);
+        } catch {
+          await giveUp();
+        }
+      });
+      return stored;
+    },
+
+    async commit({ dataModel, ...header }) {
+      await stored;
+      if (givenUp) return;
+      try {
+        const lastParts = [
+          await sealed(
+            headerPart,
+            new TextEncoder().encode(JSON.stringify(header)),
+          ),
+          await sealed(dataModelPart, dataModel),
+        ];
+        const { ownerId, projectId, assetId } = entry;
+        await store.commit(
+          {
+            ownerId,
+            projectId,
+            assetId,
+            ...id,
+            salt: cipher.salt,
+            batchCount,
+            format: ifcRecordingFormat,
+            bytes,
+            lastUsedAt: now(),
+          },
+          lastParts,
+          firstBatchPart + batchCount,
+        );
+        release();
+      } catch {
+        await giveUp();
+      }
+    },
+
+    async abandon() {
+      givenUp = true;
+      await stored;
+      await giveUp();
+    },
+  };
+}
+
 /** Keep the server's answers in IndexedDB so a model reopens without network. */
 export function createIndexedDbModelCache({
   indexedDB,
+  keyRange,
   availableBytes,
   now,
 }: CacheEnvironment): IfcModelCache {
-  let database: Promise<IDBDatabase> | null = null;
+  const store = createIfcModelCopyStore(indexedDB, keyRange);
+  /** Copies this page is writing, which a prune must leave alone. */
+  const writing = new Set<string>();
 
-  function open() {
-    database ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(databaseName, databaseVersion);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        db.createObjectStore(entryStore, { keyPath: "key" });
-        db.createObjectStore(payloadStore, { keyPath: "key" });
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        db.onversionchange = () => {
-          db.close();
-          database = null;
-        };
-        resolve(db);
-      };
-      request.onerror = () => reject(request.error);
-    }).catch((error: unknown) => {
-      database = null;
-      throw error;
-    });
-    return database;
-  }
-
-  async function remove(keys: readonly string[]) {
-    if (!keys.length) return;
-    const transaction = (await open()).transaction(
-      [entryStore, payloadStore],
-      "readwrite",
-    );
-    for (const key of keys) {
-      transaction.objectStore(entryStore).delete(key);
-      transaction.objectStore(payloadStore).delete(key);
+  /** Parts left by a load that never finished, in this page or another. */
+  async function removeUnfinishedCopies() {
+    const committed = new Set((await store.entries()).map(copyName));
+    for (const copy of await store.copies()) {
+      const name = copyName(copy);
+      if (!committed.has(name) && !writing.has(name))
+        await store.removeCopy(copy);
     }
-    await completion(transaction);
-  }
-
-  async function entries() {
-    const transaction = (await open()).transaction(entryStore, "readonly");
-    return result(
-      transaction.objectStore(entryStore).getAll() as IDBRequest<EntryRecord[]>,
-    );
   }
 
   /** Evict the least recently used entries, or nothing if that cannot free enough. */
   async function evict(bytes: number, keep: string) {
     const victims: string[] = [];
     let freed = 0;
-    const byUse = (await entries()).toSorted(
+    const byUse = (await store.entries()).toSorted(
       (a, b) => a.lastUsedAt - b.lastUsedAt,
     );
     for (const entry of byUse) {
@@ -180,84 +262,55 @@ export function createIndexedDbModelCache({
       freed += entry.bytes;
     }
     if (freed < bytes) return false;
-    await remove(victims);
+    await store.removeModels(victims);
     return true;
   }
 
   return {
     async read(entry) {
-      const key = entryKey(entry);
-      const transaction = (await open()).transaction(
-        [entryStore, payloadStore],
-        "readonly",
-      );
-      const [record, payload] = await Promise.all([
-        result(
-          transaction.objectStore(entryStore).get(key) as IDBRequest<
-            EntryRecord | undefined
-          >,
-        ),
-        result(
-          transaction.objectStore(payloadStore).get(key) as IDBRequest<
-            PayloadRecord | undefined
-          >,
-        ),
-      ]);
-      if (!record && !payload) return null;
-      const recording =
-        record && payload && record.format === ifcRecordingFormat
-          ? await openRecording(entry.secret, entry.assetId, payload.sealed)
-              // A renewed or revoked secret leaves the copy unreadable.
-              .catch(() => null)
+      const record = await store.entry(entryKey(entry));
+      if (!record) return null;
+      const copy =
+        record.format === ifcRecordingFormat
+          ? // A renewed or revoked secret leaves the copy unreadable.
+            await openCopy(store, entry, record).catch(() => null)
           : null;
-      if (!recording) {
-        await remove([key]);
+      if (!copy) {
+        await store.removeModels([record.key]);
         return null;
       }
-      const touched = (await open()).transaction(entryStore, "readwrite");
-      touched.objectStore(entryStore).put({ ...record, lastUsedAt: now() });
-      void completion(touched).catch(() => undefined);
-      return recording;
+      void store
+        .putEntry({ ...record, lastUsedAt: now() })
+        .catch(() => undefined);
+      return copy;
     },
 
-    async write(entry, recording) {
+    async begin(entry, expectedBytes) {
       const key = entryKey(entry);
-      const sealed = await sealRecording(
-        entry.secret,
-        entry.assetId,
-        recording,
+      if (expectedBytes !== undefined) {
+        const missing =
+          expectedBytes + ifcCacheQuotaHeadroomBytes - (await availableBytes());
+        if (missing > 0 && !(await evict(missing, key))) return null;
+      }
+      const cipher = await createCopyCipher(entry.secret, entry.assetId);
+      const id = { key, copy: crypto.randomUUID() };
+      writing.add(copyName(id));
+      return createCopyWriter(
+        store,
+        entry,
+        cipher,
+        id,
+        { availableBytes, now },
+        () => writing.delete(copyName(id)),
       );
-      const bytes = sealedBytes(sealed);
-      if (bytes > entryMaxBytes) return;
-      const missing =
-        bytes + ifcCacheQuotaHeadroomBytes - (await availableBytes());
-      if (missing > 0 && !(await evict(missing, key))) return;
-      const transaction = (await open()).transaction(
-        [entryStore, payloadStore],
-        "readwrite",
-      );
-      const { ownerId, projectId, assetId } = entry;
-      transaction.objectStore(entryStore).put({
-        ownerId,
-        projectId,
-        assetId,
-        key,
-        format: ifcRecordingFormat,
-        bytes,
-        lastUsedAt: now(),
-      } satisfies EntryRecord);
-      transaction
-        .objectStore(payloadStore)
-        .put({ key, sealed } satisfies PayloadRecord);
-      await completion(transaction);
     },
 
-    remove: (entry) => remove([entryKey(entry)]),
+    remove: (entry) => store.removeModels([entryKey(entry)]),
 
     async prune({ ownerId, projectId }, keepAssetIds) {
       const keep = new Set(keepAssetIds);
-      await remove(
-        (await entries())
+      await store.removeModels(
+        (await store.entries())
           .filter(
             (entry) =>
               entry.ownerId !== ownerId ||
@@ -266,17 +319,10 @@ export function createIndexedDbModelCache({
           )
           .map((entry) => entry.key),
       );
+      await removeUnfinishedCopies();
     },
 
-    async clear() {
-      const transaction = (await open()).transaction(
-        [entryStore, payloadStore],
-        "readwrite",
-      );
-      transaction.objectStore(entryStore).clear();
-      transaction.objectStore(payloadStore).clear();
-      await completion(transaction);
-    },
+    clear: () => store.clear(),
   };
 }
 
@@ -290,6 +336,7 @@ export function browserIfcModelCache() {
         ? null
         : createIndexedDbModelCache({
             indexedDB,
+            keyRange: IDBKeyRange,
             availableBytes: availableQuotaBytes,
             now: Date.now,
           });

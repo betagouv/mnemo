@@ -196,6 +196,7 @@ function createHarness({
     finalizeStreamingAsync: async () => {
       calls.streamingFinalized += 1;
     },
+    getInstancedEntityBounds: () => null,
     getEntityBoundingBox: (globalId: number) =>
       entityBounds.get(globalId) ?? pickedBounds,
     getBounds: () => ({
@@ -224,6 +225,7 @@ function createHarness({
     onDeviceLost: () => () => undefined,
     resize: () => undefined,
     getScene: () => scene,
+    setGpuInstancing: () => true,
     enableQuantizedBatches: vi.fn(async () => true),
     clearCaches: () => undefined,
     getCamera: () => camera,
@@ -389,14 +391,14 @@ function createHarness({
       return {
         async stream(
           onBatch: (batch: {
-            batch_number: number;
-            decode_time_ms: number;
             meshes: ServerMeshData[];
+            templates: [];
+            occurrences: [];
           }) => void,
         ) {
           onBatch({
-            batch_number: 0,
-            decode_time_ms: 1,
+            templates: [],
+            occurrences: [],
             meshes: [
               {
                 express_id: 42,
