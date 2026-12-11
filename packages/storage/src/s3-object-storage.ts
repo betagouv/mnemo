@@ -41,6 +41,10 @@ function createClient(endpoint: string, options: S3ObjectStorageOptions) {
     endpoint,
     region: options.region,
     forcePathStyle: true,
+    // A streamed body would carry its checksum as a trailer, which some
+    // S3-compatible stores refuse ("trailing checksum is not supported").
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
     credentials: {
       accessKeyId: options.accessKeyId,
       secretAccessKey: options.secretAccessKey,

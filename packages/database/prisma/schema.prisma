@@ -42,6 +42,7 @@ model assets {
   projects                       projects                        @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "assets_project_id_projects_id_fk")
   assistant_threads              assistant_threads[]
   bcf_topic_components           bcf_topic_components[]
+  ifc_processing_results         ifc_processing_results?
   point_cloud_processing_results point_cloud_processing_results?
   point_cloud_settings           point_cloud_settings?
   floor_plans                    project_floor_plans[]
@@ -182,6 +183,22 @@ model deletion_jobs {
 
   @@unique([resource_id, type], map: "deletion_jobs_resource_type_unique")
   @@index([status, available_at], map: "deletion_jobs_poll_idx")
+}
+
+// The IFC server's stream for a model, kept beside its original (ADR 0026).
+model ifc_processing_results {
+  asset_id          String   @id @db.Uuid
+  format            String   @db.VarChar(40)
+  processor         String   @db.VarChar(80)
+  processor_version String   @db.VarChar(80)
+  object_key        String
+  size_bytes        BigInt
+  batch_count       Int
+  mesh_count        BigInt
+  processed_at      DateTime @db.Timestamptz(6)
+  created_at        DateTime @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  assets            assets   @relation(fields: [asset_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "ifc_processing_results_asset_id_assets_id_fk")
 }
 
 model point_cloud_processing_results {
@@ -466,6 +483,7 @@ enum processing_job_status {
 
 enum processing_job_type {
   process_point_cloud
+  process_ifc
 }
 
 enum project_role {

@@ -14,7 +14,7 @@ These instructions apply to the whole repository.
 ## Repository layout
 
 - `apps/web`: Next.js application, including UI, server components, and typed route handlers.
-- `apps/processing-worker`: durable background job orchestration imported by Next.js, plus one-off point-cloud conversion entry points executed outside HTTP request lifecycles.
+- `apps/processing-worker`: durable background job orchestration imported by Next.js, plus one-off point-cloud conversion and IFC processing entry points executed outside HTTP request lifecycles.
 - `packages/domain`: framework-free domain types and invariants.
 - `packages/contracts`: shared Zod schemas, DTOs, and event contracts.
 - `packages/database`: Prisma schema, migrations, and PostgreSQL client.
@@ -68,6 +68,7 @@ app -> screens -> widgets -> features -> entities -> shared
 | `upload-asset`                        | File selection/drop, direct object-storage transfer and upload completion.                                                                                                                         |
 | `delete-asset`, `delete-project`      | User confirmation and server deletion commands. Durable cleanup belongs to server jobs.                                                                                                            |
 
+- An IFC that the IFC server handles is processed once after its upload (ADR 0026): a `process_ifc` job launches a one-off that runs the pinned IFC-Lite server without its geometry cache and stores its stream as one `ifc-stream-v2` object beside the original. Shapes are shared across batches (`stream_shapes=cross-batch`), so batches are read in order. `@mnemo/contracts/ifc-stream` owns that format; change its name with its shape. `ifc_processing_results` records the current object, removed with the asset. The job never changes the asset status: an IFC stays readable from its original.
 - Point-cloud progress travels from the disposable converter through an attempt-scoped S3 snapshot into `processing_jobs.progress`. Keep reports coalesced and serialized, validate their job and attempt, and guard database updates by the current lease. Clear progress on retry and completion. `track-asset-processing` polls authorized asset summaries while conversions are pending and stops when they finish. Percentages describe the current phase; asset readiness follows validated publication.
 - `widgets/ifc-viewer` composes features. Its tool rail opens one adjacent primary panel; the explorer can be pinned on wide screens. Keep the renderer mounted through panel changes. Selection details are contextual; a scene pick unfolds the open explorer tree to the element and scrolls it into view, without switching its tab. `use-viewer-reset` resets active modifiers through the display history, which makes them undoable (Ctrl+Z, tool-rail arrows) without a notification. `use-project-scene` owns controller setup/disposal and IFC loading; `use-viewer-panels` owns panel navigation and focus. Declare widths in `viewerPanels`; panel sizing and canvas offsets share that catalog. Keep feature-specific state inside its owning feature.
 - `entities/viewer` exposes shared IFC/point-cloud source DTOs. `entities/bcf` exposes BCF presentation helpers and the shared workspace read API.

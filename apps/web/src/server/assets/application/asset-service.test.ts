@@ -74,12 +74,17 @@ class AssetRepositoryStub implements AssetRepository {
     return this.asset;
   }
 
-  async completeUpload(assetId: string, uploadedAt: Date) {
+  async completeUpload(
+    assetId: string,
+    uploadedAt: Date,
+    { processIfc }: { processIfc: boolean },
+  ) {
     if (!this.asset) {
       throw new Error("Missing test asset");
     }
 
-    if (this.asset.kind === "point_cloud") this.enqueuedAssetIds.push(assetId);
+    if (this.asset.kind === "point_cloud" || processIfc)
+      this.enqueuedAssetIds.push(assetId);
     this.asset = {
       ...this.asset,
       status: this.asset.kind === "ifc" ? "ready" : "uploaded",
@@ -139,7 +144,7 @@ class ObjectStorageStub implements ObjectStorage {
   async deleteObject() {}
 }
 
-function createService() {
+function createService(serverProcessedIfcMinBytes = Infinity) {
   const assets = new AssetRepositoryStub();
   const storage = new ObjectStorageStub();
   const service = new AssetService(
@@ -149,6 +154,8 @@ function createService() {
     {
       createId: () => "2dc84044-62d6-4e2d-99ae-a8db4446b271",
       now: () => now,
+      isServerProcessedIfc: (sizeBytes) =>
+        sizeBytes >= serverProcessedIfcMinBytes,
     },
   );
 
@@ -204,6 +211,25 @@ describe("AssetService", () => {
       }),
     ).resolves.toMatchObject({ status: "ready" });
     expect(assets.enqueuedAssetIds).toEqual([]);
+  });
+
+  it("queues the processing of an IFC the IFC server handles", async () => {
+    const { assets, service } = createService(42);
+    const started = await service.beginUpload("actor-id", {
+      projectId: project.id,
+      kind: "ifc",
+      fileName: "model.ifc",
+      mediaType: "application/x-step",
+      sizeBytes: 42,
+    });
+
+    await expect(
+      service.completeUpload("actor-id", {
+        projectId: project.id,
+        assetId: started.asset.id,
+      }),
+    ).resolves.toMatchObject({ status: "ready" });
+    expect(assets.enqueuedAssetIds).toEqual([started.asset.id]);
   });
 
   it("opens an uploaded original through a short-lived authorized URL", async () => {

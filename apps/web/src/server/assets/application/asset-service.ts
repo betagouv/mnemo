@@ -45,11 +45,14 @@ function toAssetSummary(asset: AssetForActor): AssetSummary {
 export type AssetServiceOptions = {
   createId?: () => string;
   now?: () => Date;
+  /** Whether an IFC of this size is processed by the IFC server. */
+  isServerProcessedIfc?: (sizeBytes: number) => boolean;
 };
 
 export class AssetService {
   private readonly createId: () => string;
   private readonly now: () => Date;
+  private readonly isServerProcessedIfc: (sizeBytes: number) => boolean;
 
   constructor(
     private readonly assets: AssetRepository,
@@ -59,6 +62,7 @@ export class AssetService {
   ) {
     this.createId = options.createId ?? randomUUID;
     this.now = options.now ?? (() => new Date());
+    this.isServerProcessedIfc = options.isServerProcessedIfc ?? (() => false);
   }
 
   async list(actorId: string, projectId: string): Promise<AssetList> {
@@ -159,7 +163,11 @@ export class AssetService {
     }
 
     return toAssetSummary(
-      await this.assets.completeUpload(match.asset.id, this.now()),
+      await this.assets.completeUpload(match.asset.id, this.now(), {
+        processIfc:
+          match.asset.kind === "ifc" &&
+          this.isServerProcessedIfc(match.asset.sizeBytes),
+      }),
     );
   }
 

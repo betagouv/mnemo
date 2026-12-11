@@ -1,4 +1,7 @@
-export const processingJobTypes = ["process_point_cloud"] as const;
+export const processingJobTypes = [
+  "process_point_cloud",
+  "process_ifc",
+] as const;
 export type ProcessingJobType = (typeof processingJobTypes)[number];
 
 export const processingJobStatuses = [
