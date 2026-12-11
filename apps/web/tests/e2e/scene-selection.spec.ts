@@ -26,6 +26,29 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
   page,
 }) => {
   test.setTimeout(300_000);
+  page.on("console", (m) => { if (m.type() === "warning" || m.type() === "error") console.log("ZZ early console", m.type(), m.text().slice(0, 300)); });
+  const zzFrames = async (label: string) => {
+    const started = Date.now();
+    const result = await Promise.race([
+      page
+        .evaluate(
+          () =>
+            new Promise<string>((resolve) => {
+              const times: number[] = [];
+              const start = performance.now();
+              const tick = () => {
+                times.push(Math.round(performance.now() - start));
+                if (times.length >= 3) resolve(times.join(","));
+                else requestAnimationFrame(tick);
+              };
+              requestAnimationFrame(tick);
+            }),
+        )
+        .catch((e) => `error ${String(e).slice(0, 80)}`),
+      new Promise<string>((r) => setTimeout(() => r("NO 3 FRAMES IN 100s"), 100_000)),
+    ]);
+    console.log(`ZZ frames ${label}: [${result}] total ${Date.now() - started}ms`);
+  };
   page.setDefaultTimeout(60_000);
   const title = `Sélection arborescence ${Date.now()}`;
   await gotoHydrated(page, "/projets");
@@ -365,20 +388,25 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
     await expect(keepContext).toBeChecked();
     await expect(contextOpacity).toHaveValue("24");
     await contextSettings.click();
+    await zzFrames("before section");
     await page.getByRole("button", { name: "Coupes", exact: true }).click();
     await page
       .getByRole("group", { name: "Type de coupe" })
       .getByText("Boîte", { exact: true })
       .click();
+    await zzFrames("after box section");
     const hide = selectionCard.getByRole("button", {
       name: "Masquer",
       exact: true,
     });
     await hide.click();
     await expect(hide).toHaveAttribute("aria-pressed", "true");
+    await zzFrames("after hide 1");
     await hide.click();
     await expect(hide).toHaveAttribute("aria-pressed", "false");
+    await zzFrames("after show");
     await hide.click();
+    await zzFrames("after hide 2");
     const modifiers = page.getByLabel("Modificateurs actifs", { exact: true });
     await expect(
       modifiers.getByRole("button", { name: /^Retirer / }),
