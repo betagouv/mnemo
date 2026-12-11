@@ -398,47 +398,9 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
     await page.screenshot({
       path: test.info().outputPath("modifiers-dark.png"),
     });
-    page.on("console", (m) => console.log("ZZ console", m.type(), m.text().slice(0, 300)));
-    const zzProbe = async (label: string) => {
-      const started = Date.now();
-      const ping = await Promise.race([
-        page.evaluate(() => 1).then(() => "main-thread ok"),
-        new Promise<string>((r) => setTimeout(() => r("main-thread BLOCKED 10s"), 10_000)),
-      ]);
-      const frame = await Promise.race([
-        page
-          .evaluate(() => new Promise<string>((r) => requestAnimationFrame(() => r("raf ok"))))
-          .catch((e) => `raf error ${String(e).slice(0, 80)}`),
-        new Promise<string>((r) => setTimeout(() => r("raf NONE 10s"), 10_000)),
-      ]);
-      const state = await Promise.race([
-        page.evaluate(() => {
-          const c = document.querySelector('canvas[aria-label^="Vue 3D"]');
-          return `phase=${c?.getAttribute("data-phase")} visibility=${document.visibilityState} focus=${document.hasFocus()}`;
-        }),
-        new Promise<string>((r) => setTimeout(() => r("state timeout"), 5_000)),
-      ]);
-      console.log(`ZZ probe ${label}: ${ping} | ${frame} | ${state} | ${Date.now() - started}ms`);
-    };
-    const zzShot = async (label: string, options: Record<string, unknown> = {}) => {
-      const started = Date.now();
-      try {
-        await page.screenshot({ timeout: 20_000, ...options });
-        console.log(`ZZ shot ${label}: ok ${Date.now() - started}ms`);
-      } catch (error) {
-        console.log(`ZZ shot ${label}: FAILED ${Date.now() - started}ms ${String(error).slice(0, 120)}`);
-      }
-    };
-    await zzProbe("before theme");
     await page.evaluate(() =>
       document.documentElement.setAttribute("data-fr-theme", "light"),
     );
-    await zzShot("right after theme");
-    await zzProbe("after first shot");
-    await zzShot("second");
-    await zzShot("canvas only", { clip: { x: 500, y: 300, width: 200, height: 200 } });
-    await zzShot("no canvas area", { clip: { x: 0, y: 0, width: 300, height: 60 } });
-    await zzProbe("end");
     await page.screenshot({
       path: test.info().outputPath("modifiers-light.png"),
     });
