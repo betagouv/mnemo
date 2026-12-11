@@ -260,7 +260,12 @@ export class IfcModelLoader {
     const origin = this.sceneOrigin ?? projectOrigin(transform, bakedFrame);
     return {
       origin,
-      placement: createScenePlacement(transform, bakedFrame, origin),
+      placement: createScenePlacement(
+        transform,
+        bakedFrame,
+        origin,
+        siteHeight,
+      ),
       issues,
     };
   }

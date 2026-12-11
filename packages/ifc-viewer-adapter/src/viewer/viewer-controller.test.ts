@@ -188,6 +188,10 @@ function createHarness({
       calls.sceneCleared += 1;
     },
     hasQueuedMeshes: () => false,
+    hasResidencyRestoreWork: () => false,
+    setSpatialChunking: vi.fn(),
+    setGpuResidencyBudget: vi.fn(),
+    setLodBuildsEnabled: vi.fn(),
     flushPending: () => false,
     finalizeStreamingAsync: async () => {
       calls.streamingFinalized += 1;
@@ -220,6 +224,7 @@ function createHarness({
     onDeviceLost: () => () => undefined,
     resize: () => undefined,
     getScene: () => scene,
+    enableQuantizedBatches: vi.fn(async () => true),
     clearCaches: () => undefined,
     getCamera: () => camera,
     raycastScene: () => {
