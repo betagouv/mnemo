@@ -50,6 +50,7 @@ import {
   MovementPacing,
   restoreEvictedBatches,
 } from "./large-model-rendering";
+import { GpuFrameBacklog } from "./gpu-frame-backlog";
 import { startRenderer } from "./renderer-start";
 import { SceneInteractions } from "./scene-interactions";
 import { entityBounds } from "./entity-bounds";
@@ -168,6 +169,7 @@ export class IfcViewerController {
   private readonly frameHiddenIds = new StableIdSet();
   private readonly frameSelectedIds = new StableIdSet();
   private readonly movementPacing = new MovementPacing();
+  private readonly gpuBacklog = new GpuFrameBacklog();
   private wasMoving = false;
   private unsubscribeDeviceLoss: (() => void) | null = null;
   private disposed = false;
@@ -1254,11 +1256,16 @@ export class IfcViewerController {
       if (moving) this.movementPacing.observeMovement(delta);
       const wanted =
         queueFlushed || cameraAnimating || this.renderer.peekRenderRequest();
-      if (wanted && !(moving && this.movementPacing.skips(time))) {
+      if (wanted && this.gpuBacklog.isFull) {
+        // The GPU is behind: this frame is drawn once it has caught up.
+        this.renderer.requestRender();
+      } else if (wanted && !(moving && this.movementPacing.skips(time))) {
         this.renderer.consumeRenderRequest();
         const started = performance.now();
         this.renderScene({ kind: "interactive", moving });
         this.movementPacing.recordRender(time, performance.now() - started);
+        const device = this.renderer.getGPUDevice();
+        if (device) this.gpuBacklog.frameSubmitted(device);
       }
 
       this.frameHandle = this.runtime.requestFrame(frame);

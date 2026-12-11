@@ -55,6 +55,7 @@ function createHarness({
     pointCloudOptions: 0,
     pointCloudsRemoved: 0,
     cameraPosesApplied: 0,
+    renders: 0,
     lastRenderOptions: null as Parameters<Renderer["render"]>[0] | null,
   };
   let renderRequested = false;
@@ -81,6 +82,7 @@ function createHarness({
   };
   const entityBounds = new Map<number, typeof pickedBounds>();
   let frameCallback: ((time: number) => void) | null = null;
+  let heldGpuFrames: Array<() => void> | null = null;
   const camera = {
     zoomExtent: async (
       min: typeof cameraPosition,
@@ -249,7 +251,17 @@ function createHarness({
         },
       };
     },
-    getGPUDevice: () => ({}),
+    getGPUDevice: () => ({
+      queue: {
+        // The GPU finishes each frame at once, unless a test holds them.
+        onSubmittedWorkDone: () => ({
+          then: (finished: () => void) => {
+            if (heldGpuFrames) heldGpuFrames.push(finished);
+            else finished();
+          },
+        }),
+      },
+    }),
     getPipeline: () => ({}),
     addMeshes: (meshes: MeshData[]) => {
       calls.batchesAdded += 1;
@@ -268,6 +280,7 @@ function createHarness({
       return requested;
     },
     render: (options: Parameters<Renderer["render"]>[0]) => {
+      calls.renders += 1;
       calls.lastRenderOptions = options;
     },
     pick: async (
@@ -670,6 +683,14 @@ function createHarness({
     advanceFrame(time = 16) {
       frameCallback?.(time);
     },
+    /** The GPU stops finishing the frames it receives, until released. */
+    holdGpuFrames() {
+      heldGpuFrames = [];
+    },
+    releaseGpuFrames() {
+      for (const finished of heldGpuFrames ?? []) finished();
+      heldGpuFrames = null;
+    },
     setCameraBounds(bounds: NonNullable<typeof cameraBounds>) {
       cameraBounds = bounds;
     },
@@ -779,6 +800,32 @@ describe("IfcViewerController", () => {
       }),
     ).toBe("show");
     expect(controller.getSnapshot().visual.mode).toBe("isolate");
+    controller.dispose();
+  });
+
+  it("keeps requested frames for later while the GPU still draws two", async () => {
+    const { calls, controller, advanceFrame, holdGpuFrames, releaseGpuFrames } =
+      createHarness();
+    await controller.init();
+    advanceFrame();
+    const rendersBefore = calls.renders;
+    holdGpuFrames();
+
+    for (const opacity of [0.1, 0.2, 0.3, 0.4, 0.5]) {
+      controller.setBackgroundColor([opacity, opacity, opacity, 1]);
+      advanceFrame();
+    }
+
+    expect(calls.renders).toBe(rendersBefore + 2);
+    expect(calls.lastRenderOptions?.clearColor).toEqual([0.2, 0.2, 0.2, 1]);
+
+    releaseGpuFrames();
+    advanceFrame();
+
+    expect(calls.renders).toBe(rendersBefore + 3);
+    expect(calls.lastRenderOptions?.clearColor).toEqual([0.5, 0.5, 0.5, 1]);
+    advanceFrame();
+    expect(calls.renders).toBe(rendersBefore + 3);
     controller.dispose();
   });
 
