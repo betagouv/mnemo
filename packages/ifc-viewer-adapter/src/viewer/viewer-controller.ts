@@ -51,6 +51,7 @@ import {
   restoreEvictedBatches,
 } from "./large-model-rendering";
 import { SceneInteractions } from "./scene-interactions";
+import { StableIdSet } from "./stable-id-set";
 import { SectionController } from "../section/section-controller";
 import { createDefaultRuntime } from "./viewer-runtime";
 import { createEmptyViewerSnapshot } from "./viewer-snapshot";
@@ -162,6 +163,8 @@ export class IfcViewerController {
   > | null = null;
   private frameHandle: number | null = null;
   private lastFrameTime: number | null = null;
+  private readonly frameHiddenIds = new StableIdSet();
+  private readonly frameSelectedIds = new StableIdSet();
   private readonly movementPacing = new MovementPacing();
   private wasMoving = false;
   private unsubscribeDeviceLoss: (() => void) | null = null;
@@ -1276,11 +1279,14 @@ export class IfcViewerController {
               this.snapshot.selection.expressId,
             )
           : null,
-      selectedIds: new Set([...this.selectedEntityIds, ...this.bcfPreviewIds]),
-      hiddenIds: new Set([
-        ...this.hiddenIds,
-        ...this.layerVisibility.hiddenIds,
-      ]),
+      selectedIds: this.frameSelectedIds.of(
+        this.selectedEntityIds,
+        this.bcfPreviewIds,
+      ),
+      hiddenIds: this.frameHiddenIds.of(
+        this.hiddenIds,
+        this.layerVisibility.hiddenIds,
+      ),
       isolatedIds: this.isolatedIds,
       ghostExceptIds: this.opaqueIds(),
       ghostAlpha: this.snapshot.visual.contextOpacity,

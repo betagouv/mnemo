@@ -3,8 +3,8 @@ packages:
   - packages/*
 
 overrides:
-  # Temporary footprint optimization, pinned to the published fork archive.
-  "@ifc-lite/wasm": https://github.com/boehm-e/ifc-lite/releases/download/wasm-v10.4.0-mnemo.1/ifc-lite-wasm-10.4.0-mnemo.1.tgz
+  # Footprint optimization, pinned to the published fork archive (ADR 0019).
+  "@ifc-lite/wasm": https://github.com/boehm-e/ifc-lite/releases/download/wasm-v16.0.0-mnemo.1/ifc-lite-wasm-16.0.0-mnemo.1.tgz
   "@typescript-eslint/typescript-estree>minimatch": 11.0.10
   cross-spawn: 7.1.0
   effect: 3.22.1
@@ -23,7 +23,3 @@ onlyBuiltDependencies:
   - "@parcel/watcher"
   - esbuild
   - prisma
-# geometry 7.8.1 publishes geometry.worker.js but its pool still references .ts.
-# Remove this patch when the upstream package fixes its published worker URL.
-patchedDependencies:
-  "@ifc-lite/geometry@7.8.1": patches/@ifc-lite__geometry@7.8.1.patch

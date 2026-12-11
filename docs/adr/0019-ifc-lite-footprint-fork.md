@@ -5,7 +5,8 @@
 
 ## Decision
 
-Consume a patched WASM 10.4.0 package from `boehm-e/ifc-lite`. Its footprint
+Consume a patched WASM package from `boehm-e/ifc-lite`, rebuilt for each
+IFC-Lite version Mnemo installs (10.4.0 at first, 16.0.0 since December 2026). Its footprint
 calculation uses i_overlay's i64 union and the bounded LIST/AUTO solver policy.
 The fork owns the Rust changes, regression test and package build.
 
