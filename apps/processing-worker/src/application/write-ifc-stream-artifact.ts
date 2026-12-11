@@ -8,6 +8,7 @@ import {
 } from "@mnemo/contracts/ifc-stream";
 
 import type { IfcServerEvent } from "./ifc-server-events";
+import type { ReportProcessingProgress } from "./remote-job-progress";
 
 /** One parse of an original by the IFC server. */
 export type IfcServerParse = {
@@ -46,7 +47,7 @@ export type WrittenIfcStream = {
 export async function writeIfcStreamArtifact(
   parse: IfcServerParse,
   batches: ArtifactSink,
-  onProgress?: (processed: number, total: number) => void,
+  reportProgress?: ReportProcessingProgress,
 ): Promise<WrittenIfcStream> {
   let batchBytes = 0;
   const write = async (bytes: Uint8Array) => {
@@ -65,7 +66,14 @@ export async function writeIfcStreamArtifact(
         cacheKey = event.cacheKey;
         break;
       case "progress":
-        onProgress?.(event.processed, event.total);
+        if (event.total > 0)
+          reportProgress?.({
+            phase: "converting",
+            percent: Math.min(
+              100,
+              Math.floor((event.processed * 100) / event.total),
+            ),
+          });
         break;
       case "complete":
         end = event;
@@ -106,6 +114,8 @@ export async function writeIfcStreamArtifact(
     ifcStreamHeader(),
     frame("summary", new TextEncoder().encode(JSON.stringify(summary))),
   ]);
+  // The server derives the data model once the geometry is read.
+  reportProgress?.({ phase: "indexing", percent: null });
   const tail = frame("dataModel", await parse.dataModel(cacheKey));
   return {
     head,

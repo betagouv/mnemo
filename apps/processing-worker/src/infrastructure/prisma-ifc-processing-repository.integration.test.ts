@@ -167,6 +167,40 @@ describe("IFC processing jobs", () => {
     expect(await assetStatus(assetId)).toBe("ready");
   });
 
+  it("records the progress of the running lease only, and clears it when the job ends", async () => {
+    const assetId = await createQueuedIfcJob();
+    const queue = new PrismaProcessingJobQueue(database.db);
+    const repository = new PrismaIfcProcessingRepository(database.db);
+    const lease = await claim(queue);
+    const owner = { jobId: lease!.id, attempt: lease!.attempt, workerId };
+    const progress = {
+      phase: "converting" as const,
+      percent: 40,
+      updatedAt: now.toISOString(),
+    };
+    const storedProgress = async () =>
+      (
+        await database.db.processing_jobs.findUniqueOrThrow({
+          where: { id: lease!.id },
+          select: { progress: true },
+        })
+      ).progress;
+
+    await expect(
+      repository.saveProgress(progress, {
+        ...owner,
+        attempt: owner.attempt + 1,
+      }),
+    ).resolves.toBe(false);
+    expect(await storedProgress()).toBeNull();
+    await expect(repository.saveProgress(progress, owner)).resolves.toBe(true);
+    expect(await storedProgress()).toEqual(progress);
+
+    await queue.complete({ job: lease!, workerId, completedAt: now });
+    expect(await storedProgress()).toBeNull();
+    expect(await assetStatus(assetId)).toBe("ready");
+  });
+
   it("records nothing for an asset being deleted", async () => {
     const assetId = await createQueuedIfcJob();
     const queue = new PrismaProcessingJobQueue(database.db);

@@ -20,3 +20,25 @@ export interface OneOffLauncher {
   /** Start the process; its outcome is read from object storage. */
   launch(oneOff: OneOff): Promise<void>;
 }
+
+/**
+ * Follow a launch without waiting for it. On a development machine a launch
+ * lasts as long as the one-off, on Scalingo it only starts it: whoever waits
+ * for the outcome reads what the one-off publishes meanwhile, and stops as
+ * soon as the launch has failed.
+ */
+export function watchLaunch(launch: () => Promise<void>) {
+  const state: { failure: { error: unknown } | null } = { failure: null };
+  void (async () => {
+    try {
+      await launch();
+    } catch (error) {
+      state.failure = { error };
+    }
+  })();
+  return {
+    throwIfFailed() {
+      if (state.failure) throw state.failure.error;
+    },
+  };
+}

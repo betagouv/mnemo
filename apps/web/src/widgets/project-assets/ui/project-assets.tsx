@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAssetProcessing } from "@/features/track-asset-processing";
 import { useState } from "react";
 
-import { AssetCard } from "@/entities/asset";
+import { AssetCard, awaitsProcessing } from "@/entities/asset";
 import { DeleteAssetButton } from "@/features/delete-asset";
 import { UploadAssetControls } from "@/features/upload-asset";
 
@@ -25,11 +25,7 @@ export function ProjectAssets({
   const [assets, setAssets] = useState(initialAssets);
   const router = useRouter();
   const pendingIds = assets
-    .filter(
-      (asset) =>
-        asset.kind === "point_cloud" &&
-        (asset.status === "uploaded" || asset.status === "processing"),
-    )
+    .filter(awaitsProcessing)
     .map((asset) => asset.id)
     .join(",");
   const processingError = useAssetProcessing(
@@ -41,9 +37,7 @@ export function ProjectAssets({
       const completed = assets.some((asset) => {
         if (!watched.has(asset.id)) return false;
         const current = byId.get(asset.id);
-        return (
-          !current || current.status === "ready" || current.status === "failed"
-        );
+        return !current || !awaitsProcessing(current);
       });
       setAssets((current) =>
         current

@@ -177,4 +177,24 @@ describe("IFC stream artifact writer", () => {
       complete;
     await expect(written(gap)).rejects.toThrow("batch 3 after batch 1");
   });
+  it("reports the share of geometry read, then the derivation of the data model", async () => {
+    const reported: unknown[] = [];
+    await writeIfcStreamArtifact(
+      parseOf(
+        sse({ type: "start", cache_key: "key-1" }) +
+          sse({ type: "progress", processed: 1, total: 4 }) +
+          batch(1, first, 1) +
+          sse({ type: "progress", processed: 4, total: 4 }) +
+          complete,
+      ),
+      { write: async () => undefined },
+      (progress) => reported.push(progress),
+    );
+
+    expect(reported).toEqual([
+      { phase: "converting", percent: 25 },
+      { phase: "converting", percent: 100 },
+      { phase: "indexing", percent: null },
+    ]);
+  });
 });

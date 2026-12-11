@@ -24,11 +24,24 @@ type ProcessingJobProgress = {
   updated_at: Date;
 };
 
+const processingJobProgress = {
+  select: { status: true, progress: true, updated_at: true },
+} as const;
+
+/**
+ * How far the job of an asset has got, while it matters to a reader: a point
+ * cloud is unusable until its job ends, an IFC is readable meanwhile and only
+ * gains its stored processing.
+ */
 function toProcessingProgress(
-  status: PrismaAssetRecord["status"],
+  { kind, status }: Pick<PrismaAssetRecord, "kind" | "status">,
   job?: ProcessingJobProgress,
 ): ProcessingProgress | null {
-  if (!job || (status !== "uploaded" && status !== "processing")) return null;
+  const underway =
+    kind === "ifc"
+      ? status === "ready"
+      : status === "uploaded" || status === "processing";
+  if (!job || !underway) return null;
   const updatedAt = job.updated_at.toISOString();
   if (job.status === "queued")
     return { phase: "queued", percent: null, updatedAt };
@@ -52,10 +65,7 @@ function toAsset(
     originalObjectKey: row.original_object_key,
     status: row.status,
     errorMessage: row.error_message,
-    processingProgress:
-      row.kind === "point_cloud"
-        ? toProcessingProgress(row.status, row.processing_jobs?.[0])
-        : null,
+    processingProgress: toProcessingProgress(row, row.processing_jobs?.[0]),
     uploadExpiresAt: row.upload_expires_at,
     uploadedAt: row.uploaded_at,
     createdAt: row.created_at,
@@ -77,12 +87,8 @@ export class PrismaAssetRepository implements AssetRepository {
         projects: { project_members: { some: { user_id: actorId } } },
       },
       orderBy: { created_at: "desc" },
-      include: {
-        processing_jobs: {
-          where: { type: "process_point_cloud" },
-          select: { status: true, progress: true, updated_at: true },
-        },
-      },
+      // An asset has one job at most: the one of its kind.
+      include: { processing_jobs: processingJobProgress },
     });
     return rows.map(toAsset);
   }
@@ -140,22 +146,24 @@ export class PrismaAssetRepository implements AssetRepository {
           updated_at: uploadedAt,
         },
       });
-      const row = await transaction.assets.findUnique({
-        where: { id: assetId },
-      });
-      if (!row) throw new Error("Asset update returned no record");
       const jobType =
-        row.kind === "point_cloud"
+        pending.kind === "point_cloud"
           ? ("process_point_cloud" as const)
           : processIfc
             ? ("process_ifc" as const)
             : null;
       if (jobType) {
         await transaction.processing_jobs.createMany({
-          data: [{ asset_id: row.id, type: jobType }],
+          data: [{ asset_id: assetId, type: jobType }],
           skipDuplicates: true,
         });
       }
+      // With its job: the caller starts following the processing at once.
+      const row = await transaction.assets.findUnique({
+        where: { id: assetId },
+        include: { processing_jobs: processingJobProgress },
+      });
+      if (!row) throw new Error("Asset update returned no record");
       return toAsset(row);
     });
   }

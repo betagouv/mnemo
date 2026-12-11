@@ -3,6 +3,7 @@ import Badge from "@codegouvfr/react-dsfr/Badge";
 import type { AssetSummary } from "@mnemo/contracts/assets";
 import type { ReactNode } from "react";
 
+import { awaitsProcessing } from "../model/awaits-processing";
 import styles from "./asset-card.module.css";
 
 const kindLabels = {
@@ -57,9 +58,9 @@ export function AssetCard({
         <p>{kindLabels[asset.kind]}</p>
         <h3 title={asset.originalFileName}>{asset.originalFileName}</h3>
         <span>{formatBytes(asset.sizeBytes)}</span>
-        {asset.processingProgress &&
-        (asset.status === "uploaded" || asset.status === "processing") ? (
+        {asset.processingProgress && awaitsProcessing(asset) ? (
           <AssetProcessingProgress
+            kind={asset.kind}
             progress={asset.processingProgress}
             fileName={asset.originalFileName}
           />

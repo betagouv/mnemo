@@ -121,16 +121,38 @@ describe("PrismaAssetRepository", () => {
         select: { type: true, status: true },
       }),
     ).resolves.toEqual([{ type: "process_ifc", status: "queued" }]);
-    // The job of an IFC is not a conversion the project page reports.
-    await expect(
-      repository.listForActor(actorId, projectId),
-    ).resolves.toContainEqual(
-      expect.objectContaining({
-        id,
+    // The IFC is readable at once; its job is reported beside that.
+    const queued = expect.objectContaining({ phase: "queued", percent: null });
+    expect(completed.processingProgress).toEqual(queued);
+    const listed = async () =>
+      (await repository.listForActor(actorId, projectId)).find(
+        (asset) => asset.id === id,
+      );
+    expect(await listed()).toMatchObject({
+      status: "ready",
+      processingProgress: queued,
+    });
+    const progress = {
+      phase: "converting" as const,
+      percent: 40,
+      updatedAt: new Date().toISOString(),
+    };
+    await database.db.processing_jobs.updateMany({
+      where: { asset_id: id },
+      data: { status: "running", progress },
+    });
+    expect((await listed())?.processingProgress).toEqual(progress);
+    // Ended, whatever the outcome: nothing is left to follow.
+    for (const status of ["succeeded", "failed"] as const) {
+      await database.db.processing_jobs.updateMany({
+        where: { asset_id: id },
+        data: { status },
+      });
+      expect(await listed()).toMatchObject({
         status: "ready",
         processingProgress: null,
-      }),
-    );
+      });
+    }
 
     await database.db.ifc_processing_results.create({
       data: {
