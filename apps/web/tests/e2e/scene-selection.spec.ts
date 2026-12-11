@@ -461,6 +461,23 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
     await page.evaluate(() =>
       document.documentElement.setAttribute("data-fr-theme", "light"),
     );
+    for (let i = 0; i < 40; i++) {
+      const started = Date.now();
+      const frame = await Promise.race([
+        page.evaluate(() => new Promise<string>((r) => requestAnimationFrame(() => r("ok")))),
+        new Promise<string>((r) => setTimeout(() => r("none"), 2_000)),
+      ]);
+      console.log(`ZZ theme-only frame ${i}: ${frame} ${Date.now() - started}ms`);
+      if (frame === "ok" && i >= 2) break;
+    }
+    console.log(
+      "ZZ env",
+      await page.evaluate(async () => {
+        const adapter = await (navigator as any).gpu.requestAdapter();
+        const info = adapter?.info;
+        return `cores=${navigator.hardwareConcurrency} mem=${(navigator as any).deviceMemory} gpu=${info?.vendor}/${info?.architecture}/${info?.device}/${info?.description} ua=${navigator.userAgent.slice(-60)}`;
+      }),
+    );
     await zzShot("right after theme");
     await zzProbe("after first shot");
     await zzShot("second");
