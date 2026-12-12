@@ -20,7 +20,7 @@
     "start": "pnpm --filter @mnemo/web start",
     "test": "turbo run test && node --test scripts/*.test.mjs",
     "test:e2e": "pnpm --filter @mnemo/web test:e2e",
-    "test:integration": "turbo run test:integration",
+    "test:integration": "turbo run test:integration --concurrency=1",
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {

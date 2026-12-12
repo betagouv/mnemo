@@ -23,6 +23,7 @@ const outsider = randomUUID();
 const projectId = randomUUID();
 const otherProjectId = randomUUID();
 let assetId: string;
+const createdAssetIds: string[] = [];
 const service = new MapReferenceService(
   new PrismaProjectRepository(db),
   new PrismaMapReferenceRepository(db),
@@ -30,6 +31,7 @@ const service = new MapReferenceService(
 
 async function createIfc(project = projectId) {
   const id = randomUUID();
+  createdAssetIds.push(id);
   await db.assets.create({
     data: {
       id,
@@ -92,6 +94,10 @@ describe("project map reference", () => {
     assetId = await createIfc();
   });
   afterAll(async () => {
+    // A requested deletion queues a job that outlives its asset.
+    await db.deletion_jobs.deleteMany({
+      where: { resource_id: { in: createdAssetIds } },
+    });
     await db.projects.deleteMany({
       where: { id: { in: [projectId, otherProjectId] } },
     });
