@@ -7,7 +7,21 @@ const fixture = fileURLToPath(
   new URL("../fixtures/Ifc4_SampleHouse.ifc", import.meta.url),
 );
 
-test.use({ viewport: { width: 1440, height: 1000 } });
+test.use({
+  viewport: { width: 1440, height: 1000 },
+  // The hosted runners lose the WebGPU device at start-up unless ANGLE is software too.
+  launchOptions: {
+    args: [
+      "--enable-unsafe-webgpu",
+      "--enable-features=Vulkan",
+      "--use-vulkan=swiftshader",
+      "--use-angle=swiftshader",
+      "--disable-vulkan-surface",
+      "--ignore-gpu-blocklist",
+      "--enable-gpu",
+    ],
+  },
+});
 
 test("fills the cut surfaces, follows the cut and keeps the switch across a reload", async ({
   page,
