@@ -55,6 +55,10 @@ test("keeps the render style chosen in the settings across a reload", async ({
     await choose("Noir et blanc");
     await expect(canvas).toHaveAttribute("data-render-style", "grayscale");
     expect(await canvasFilter()).toBe("grayscale(1)");
+    // This style is drawn by its lines: they cannot be turned off.
+    await expect(
+      panel.getByRole("checkbox", { name: "Lignes de séparation" }),
+    ).toBeDisabled();
     await expect(panel.getByRole("alert")).toHaveCount(0);
 
     await choose("Réaliste");

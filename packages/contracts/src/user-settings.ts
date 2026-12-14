@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** How the 3D scene is drawn: authored colours, the same desaturated, or lit with sky and shadows. */
+/** How the 3D scene is drawn: authored colours, white elements with dark edges (`grayscale`), or lit with sky and shadows. */
 export const renderStyleSchema = z.enum(["color", "grayscale", "realistic"]);
 export type RenderStyle = z.infer<typeof renderStyleSchema>;
 

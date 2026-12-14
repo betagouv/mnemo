@@ -1,4 +1,4 @@
-import type { RenderOptions } from "@ifc-lite/renderer";
+import type { Renderer, RenderOptions } from "@ifc-lite/renderer";
 import type {
   DisplayQuality,
   RenderStyle,
@@ -13,6 +13,23 @@ export type RenderStyleSettings = Pick<
   UserSettings,
   "renderStyle" | "separationLines" | "contactShading"
 >;
+
+type Scene = ReturnType<Renderer["getScene"]>;
+type ElementColor = [number, number, number, number];
+
+/** The black and white style paints the elements in this colour. */
+export const whiteElement: ElementColor = [1, 1, 1, 1];
+
+/** The renderer's own separation lines: thin and half strength. */
+const thinLines = { quality: "low", intensity: 0.5, radius: 1 } as const;
+
+/** The black and white style draws the elements by their edges: full strength, two pixels apart. */
+const inkLines = {
+  enabled: true,
+  quality: "high",
+  intensity: 1,
+  radius: 2,
+} as const;
 
 /** The renderer's default rig: flat studio light on the background colour. */
 const studioLight: LightingOptions = {
@@ -49,7 +66,8 @@ const maxPixelRatios: Record<DisplayQuality, number> = {
 };
 
 /**
- * Grayscale is the colour render desaturated on display, at no GPU cost.
+ * Black and white shows white elements drawn by their edges; the canvas filter
+ * desaturates what keeps its colour (glazing, filter colours).
  * The renderer keeps the last value of an omitted option, so every effect is
  * named, on or off.
  */
@@ -63,7 +81,10 @@ export function renderStyleOptions(
       contactShading: {
         quality: contactShadingQuality(settings),
       },
-      separationLines: { enabled: settings.separationLines },
+      separationLines:
+        settings.renderStyle === "grayscale"
+          ? inkLines
+          : { enabled: settings.separationLines, ...thinLines },
     },
   };
 }
@@ -72,6 +93,20 @@ export function renderStyleOptions(
 function contactShadingQuality(settings: RenderStyleSettings) {
   if (settings.renderStyle === "realistic") return "high";
   return settings.contactShading ? "low" : "off";
+}
+
+/**
+ * The elements the black and white style paints white: those authored opaque.
+ * A colour override is drawn opaque, so glazing keeps its own colour, which the
+ * canvas filter desaturates.
+ */
+export function opaqueElementIds(scene: Scene, elementIds: Iterable<number>) {
+  const opaque = new Set<number>();
+  for (const id of elementIds) {
+    const alpha = scene.getMeshDataPieceList?.(id)?.[0]?.color[3] ?? 1;
+    if (alpha >= 0.99) opaque.add(id);
+  }
+  return opaque;
 }
 
 /** The CSS filter that shows the canvas, and its captures, in this style. */

@@ -890,7 +890,7 @@ describe("IfcViewerController", () => {
     advanceFrame();
 
     expect(calls.maxPixelRatio).toBe(0.75);
-    expect(calls.lastRenderOptions?.visualEnhancement).toEqual({
+    expect(calls.lastRenderOptions?.visualEnhancement).toMatchObject({
       contactShading: { quality: "low" },
       separationLines: { enabled: false },
     });
@@ -1665,6 +1665,38 @@ describe("IfcViewerController", () => {
     expect(resets).toEqual([]);
     expect(calls.rendererCreated).toBe(1);
     unsubscribe();
+    controller.dispose();
+  });
+
+  it("paints the elements white in black and white, under the requested colors and never on ghosted context", async () => {
+    const { controller, calls } = createHarness();
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "a.ifc",
+      downloadUrl: "http://storage.local/a.ifc",
+    });
+    const blackAndWhite = { ...defaultUserSettings, renderStyle: "grayscale" };
+
+    controller.applyUserSettings(blackAndWhite as typeof defaultUserSettings);
+    expect([...calls.colorOverrides]).toEqual([[42, [1, 1, 1, 1]]]);
+
+    controller.applyVisualPlan({
+      colors: [{ ids: [42], color: [1, 0, 0, 1] }],
+    });
+    expect([...calls.colorOverrides]).toEqual([[42, [1, 0, 0, 1]]]);
+
+    // Element 42 becomes ghosted context: an override would draw it opaque.
+    controller.applyVisualPlan({
+      focusIds: [84],
+      showContext: true,
+      contextOpacity: 0.2,
+    });
+    expect(calls.colorOverrides.size).toBe(0);
+
+    controller.applyVisualPlan({ label: null });
+    expect([...calls.colorOverrides]).toEqual([[42, [1, 1, 1, 1]]]);
+    controller.applyUserSettings(defaultUserSettings);
+    expect(calls.colorOverrides.size).toBe(0);
     controller.dispose();
   });
 

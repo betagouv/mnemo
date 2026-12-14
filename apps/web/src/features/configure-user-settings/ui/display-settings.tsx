@@ -57,7 +57,11 @@ export function DisplaySettings({
         label="Lignes de séparation"
         labelPosition="left"
         showCheckedHint={false}
-        checked={settings.separationLines}
+        // The black and white style is drawn by its lines.
+        disabled={settings.renderStyle === "grayscale"}
+        checked={
+          settings.separationLines || settings.renderStyle === "grayscale"
+        }
         onChange={(separationLines) => change({ ...settings, separationLines })}
       />
       <ToggleSwitch
