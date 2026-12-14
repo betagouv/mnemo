@@ -15,6 +15,8 @@ export const userSettingsSchema = z.object({
   separationLines: z.boolean(),
   /** Darkened corners and contact areas; the realistic style always has it. */
   contactShading: z.boolean(),
+  /** Hatched fill of the surfaces cut by a section plane or box. */
+  sectionCaps: z.boolean(),
 });
 export type UserSettings = z.infer<typeof userSettingsSchema>;
 
@@ -24,6 +26,7 @@ export const defaultUserSettings: UserSettings = {
   displayQuality: "detailed",
   separationLines: true,
   contactShading: false,
+  sectionCaps: true,
 };
 
 /** Reads a stored document: a setting that is absent or no longer known takes its default. */
@@ -34,4 +37,5 @@ export const storedUserSettingsSchema = z.object({
   ),
   separationLines: z.boolean().catch(defaultUserSettings.separationLines),
   contactShading: z.boolean().catch(defaultUserSettings.contactShading),
+  sectionCaps: z.boolean().catch(defaultUserSettings.sectionCaps),
 });

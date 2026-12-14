@@ -16,8 +16,14 @@ const specDirectory = "apps/web/tests/e2e";
 // feature table of AGENTS.md when a slice or a spec is added.
 export const coverage = [
   ["apps/web/src/features/configure-point-cloud/", ["point-cloud"]],
-  ["apps/web/src/features/configure-user-settings/", ["user-settings"]],
-  ["apps/web/src/features/control-section/", ["section-gizmos"]],
+  [
+    "apps/web/src/features/configure-user-settings/",
+    ["user-settings", "section-caps"],
+  ],
+  [
+    "apps/web/src/features/control-section/",
+    ["section-gizmos", "section-caps"],
+  ],
   ["apps/web/src/features/delete-asset/", ["project-detail"]],
   ["apps/web/src/features/delete-project/", ["project-detail"]],
   ["apps/web/src/features/explore-bim-model/", ["scene-selection"]],
@@ -52,6 +58,10 @@ export const coverage = [
   ["apps/web/src/server/bcf/", ["bcf-workspace", "bcf-exchange"]],
   ["apps/web/src/server/measurements/", ["measurements"]],
   ["apps/web/src/server/user-settings/", ["user-settings"]],
+  [
+    "packages/ifc-viewer-adapter/src/section/",
+    ["section-gizmos", "section-caps"],
+  ],
   [
     "packages/ifc-viewer-adapter/",
     ["ifc-federation", "ifc-browser-cache", "scene-selection"],

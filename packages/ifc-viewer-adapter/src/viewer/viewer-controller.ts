@@ -66,6 +66,7 @@ import {
 } from "./render-style";
 import { entityBounds } from "./entity-bounds";
 import { StableIdSet } from "./stable-id-set";
+import { SectionCaps } from "../section/section-caps";
 import { SectionController } from "../section/section-controller";
 import { createDefaultRuntime } from "./viewer-runtime";
 import { createEmptyViewerSnapshot } from "./viewer-snapshot";
@@ -186,6 +187,7 @@ export class IfcViewerController {
   private disposed = false;
   private readonly interactions: SceneInteractions;
   private readonly sections: SectionController;
+  private readonly sectionCaps: SectionCaps;
   private selectionGeneration = 0;
   private hiddenIds = new Set<number>();
   private readonly layerVisibility: BimLayerVisibility;
@@ -235,6 +237,7 @@ export class IfcViewerController {
       onModelReady: () => {
         this.whiteElementIds = null;
         this.syncColorOverrides();
+        this.sectionCaps.geometryChanged();
         this.layerVisibility.rebuild();
         // The first model fixes the scene origin, and may define the frame.
         void this.pointCloudLayers.refreshPlacements();
@@ -267,6 +270,13 @@ export class IfcViewerController {
         ]),
         isolatedIds: this.isolatedIds,
       }),
+    );
+    this.sectionCaps = new SectionCaps(
+      { renderer: this.renderer, models: this.models },
+      (sectionCapNotice) => {
+        if (sectionCapNotice !== this.snapshot.sectionCapNotice)
+          this.updateSnapshot({ sectionCapNotice });
+      },
     );
     this.interactions = new SceneInteractions({
       canvas,
@@ -627,6 +637,7 @@ export class IfcViewerController {
 
   loadIfc(input: LoadIfcInput) {
     this.floorPlans.clear();
+    this.sectionCaps.geometryChanged();
     return this.modelLoader.load(input);
   }
 
@@ -657,6 +668,7 @@ export class IfcViewerController {
     if (styleChanged) this.syncColorOverrides();
     this.renderStyleOptions = renderStyleOptions(settings);
     this.canvas.style.filter = renderStyleFilter(settings.renderStyle);
+    this.sections.setCapsShown(settings.sectionCaps);
     // Also asks for the frame that shows the other settings.
     this.renderer.setMaxPixelRatio(maxPixelRatio(settings.displayQuality));
   }
@@ -668,9 +680,12 @@ export class IfcViewerController {
   setPointCloudTransform(assetId: string, transform: PointCloudTransform) {
     this.pointCloudLayers.setTransform(assetId, transform);
   }
-  captureBcfViewpoint(
+  async captureBcfViewpoint(
     components?: CreateBcfTopicInput["components"],
   ): Promise<CapturedBcfViewpoint> {
+    // The capture shows the cut surfaces of the section as it is now.
+    this.syncSectionCaps(this.frameHiddenIds.of(...this.hiddenIdSources()));
+    await this.sectionCaps.settled();
     return captureSceneBcfViewpoint(this.bcfContext(), components);
   }
 
@@ -1177,6 +1192,7 @@ export class IfcViewerController {
     this.selectionIsolationBase = null;
     this.bcfViewpointBase = null;
     this.floorPlans.clear();
+    this.sectionCaps.dispose();
     this.modelLoader.dispose();
     this.selectionGeneration += 1;
     this.pointCloudLayers.dispose();
@@ -1305,6 +1321,7 @@ export class IfcViewerController {
   }
 
   private renderScene(frame: SceneFrame) {
+    const hiddenIds = this.frameHiddenIds.of(...this.hiddenIdSources());
     this.renderer.render({
       // A capture draws every element at full detail, whatever the GPU evicted.
       ...(frame.kind === "capture"
@@ -1326,14 +1343,24 @@ export class IfcViewerController {
         this.selectedEntityIds,
         this.bcfPreviewIds,
       ),
-      hiddenIds: this.frameHiddenIds.of(
-        this.hiddenIds,
-        this.layerVisibility.hiddenIds,
-      ),
+      hiddenIds,
       isolatedIds: this.isolatedIds,
       ghostExceptIds: this.opaqueIds(),
       ghostAlpha: this.snapshot.visual.contextOpacity,
       ...this.sections.renderOptions,
+    });
+    // The renderer resolves the section plane from the bounds of this frame.
+    if (frame.kind === "interactive") this.syncSectionCaps(hiddenIds);
+  }
+
+  private hiddenIdSources() {
+    return [this.hiddenIds, this.layerVisibility.hiddenIds] as const;
+  }
+
+  private syncSectionCaps(hiddenIds: ReadonlySet<number>) {
+    this.sectionCaps.sync(this.sections.cutPlanes, {
+      hiddenIds,
+      isolatedIds: this.isolatedIds,
     });
   }
 

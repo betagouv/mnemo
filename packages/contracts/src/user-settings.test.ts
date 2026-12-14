@@ -33,4 +33,11 @@ describe("user settings", () => {
       }),
     ).toEqual({ ...defaultUserSettings, displayQuality: "fluid" });
   });
+
+  it("fills the cut surfaces unless a stored document turns them off", () => {
+    expect(storedUserSettingsSchema.parse({}).sectionCaps).toBe(true);
+    expect(
+      storedUserSettingsSchema.parse({ sectionCaps: false }).sectionCaps,
+    ).toBe(false);
+  });
 });

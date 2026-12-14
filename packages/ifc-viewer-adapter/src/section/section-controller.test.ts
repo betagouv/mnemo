@@ -1,4 +1,4 @@
-import type { Renderer } from "@ifc-lite/renderer";
+import type { Renderer, SectionPlane } from "@ifc-lite/renderer";
 import { describe, expect, it, vi } from "vitest";
 
 import { SectionController } from "./section-controller";
@@ -27,6 +27,15 @@ function createHarness() {
       getPosition: () => ({ x: 0, y: 10, z: 10 }),
     }),
     getScene: () => ({ getBounds: () => bounds }),
+    // The renderer resolves a cardinal plane across the bounds of its last frame.
+    getSectionPlaneFrames: ({ primary }: { primary: SectionPlane }) => [
+      {
+        primary: true,
+        normal: primary.normal ?? [0, 0, 1],
+        distance: primary.distance ?? (primary.position / 100) * 30,
+        anchor: [5, 10, 15],
+      },
+    ],
     raycastScene,
     pick,
     requestRender,
@@ -245,5 +254,58 @@ describe("BCF clipping interoperability", () => {
       ]),
     ).toThrow("combinaison");
     expect(controller.snapshot.active).toBeNull();
+  });
+});
+
+describe("section cut surfaces", () => {
+  it("cuts nothing while the cut surfaces are not shown", () => {
+    const { controller, requestRender } = createHarness();
+    controller.setAxis("front");
+    requestRender.mockClear();
+
+    controller.setCapsShown(false);
+    expect(controller.cutPlanes).toEqual([]);
+    expect(requestRender).toHaveBeenCalledOnce();
+    controller.setCapsShown(true);
+    expect(controller.cutPlanes).toHaveLength(1);
+  });
+
+  it("cuts along the plane the renderer clips with, anchored on it", () => {
+    const { controller } = createHarness();
+    expect(controller.cutPlanes).toEqual([]);
+
+    controller.setAxis("front");
+    controller.setPosition(40);
+    expect(controller.cutPlanes).toMatchObject([
+      {
+        capKey: null,
+        normal: [0, 0, 1],
+        distance: 12,
+        origin: [5, 10, 12],
+        within: null,
+      },
+    ]);
+  });
+
+  it("cuts along the six faces of the box, each within the box", () => {
+    const { controller } = createHarness();
+    controller.showBox();
+    const box = { min: [0.8, 1.6, 2.4], max: [9.2, 18.4, 27.6] };
+
+    expect(
+      controller.cutPlanes.map((plane) => [
+        plane.capKey,
+        plane.normal,
+        plane.distance,
+      ]),
+    ).toEqual([
+      ["section-box:minX", [1, 0, 0], 0.8],
+      ["section-box:maxX", [1, 0, 0], 9.2],
+      ["section-box:minY", [0, 1, 0], 1.6],
+      ["section-box:maxY", [0, 1, 0], 18.4],
+      ["section-box:minZ", [0, 0, 1], 2.4],
+      ["section-box:maxZ", [0, 0, 1], 27.6],
+    ]);
+    for (const plane of controller.cutPlanes) expect(plane.within).toEqual(box);
   });
 });

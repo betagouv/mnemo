@@ -46,6 +46,7 @@ function createSnapshot(): IfcViewerSnapshot {
     pointCloudOptions: { pointSize: 2 },
     north: { kind: "project", x: 0, y: 1 },
     history: { undoLabel: null, redoLabel: null },
+    sectionCapNotice: null,
     section: {
       active: null,
       plane: {
