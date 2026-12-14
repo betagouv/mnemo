@@ -47,6 +47,7 @@ function createSnapshot(): IfcViewerSnapshot {
     north: { kind: "project", x: 0, y: 1 },
     history: { undoLabel: null, redoLabel: null },
     sectionCapNotice: null,
+    sectionCapPolygons: 0,
     section: {
       active: null,
       plane: {

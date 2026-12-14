@@ -22,6 +22,12 @@ type CapScene = {
 type CapWorker = { compute: ComputeSectionCaps; dispose: () => void };
 type ShownCap = { plane: SectionCutPlane; polygons: SectionCapPolygon[] };
 type CutOutcome = { caps: ShownCap[]; notice: string | null };
+type CapListeners = {
+  /** Why some cut surfaces are left hollow, or null. */
+  onNotice: (notice: string | null) => void;
+  /** How many cut polygons the renderer now fills. */
+  onFilled: (polygons: number) => void;
+};
 
 /** The elements drawn in the scene: a hidden element has no cut surface. */
 export type SceneVisibility = {
@@ -66,7 +72,7 @@ export class SectionCaps {
 
   constructor(
     private readonly scene: CapScene,
-    private readonly onNotice: (notice: string | null) => void,
+    private readonly listeners: CapListeners,
     private readonly worker: CapWorker = new SectionCapWorker(),
   ) {}
 
@@ -186,7 +192,7 @@ export class SectionCaps {
 
   private show(outcome: CutOutcome) {
     this.showCaps(outcome.caps);
-    this.onNotice(outcome.notice);
+    this.listeners.onNotice(outcome.notice);
   }
 
   private showCaps(caps: ShownCap[]) {
@@ -201,6 +207,7 @@ export class SectionCaps {
     const { hiddenIds, isolatedIds } = this.visibility;
     const faceKeys: string[] = [];
     let planeCapped = false;
+    let filled = 0;
     for (const { plane, polygons } of this.shown) {
       const drawn = polygons.filter(
         (polygon) =>
@@ -208,6 +215,7 @@ export class SectionCaps {
           (!isolatedIds || isolatedIds.has(polygon.expressId)),
       );
       if (!drawn.length) continue;
+      filled += drawn.length;
       if (plane.capKey === null) planeCapped = true;
       else faceKeys.push(plane.capKey);
       // The basis lifts the polygons: axis and position are not read.
@@ -229,5 +237,6 @@ export class SectionCaps {
     if (!planeCapped) renderer.clearSection2DOverlay();
     renderer.clearSection2DExtraOverlays(faceKeys);
     renderer.requestRender();
+    this.listeners.onFilled(filled);
   }
 }

@@ -273,9 +273,15 @@ export class IfcViewerController {
     );
     this.sectionCaps = new SectionCaps(
       { renderer: this.renderer, models: this.models },
-      (sectionCapNotice) => {
-        if (sectionCapNotice !== this.snapshot.sectionCapNotice)
-          this.updateSnapshot({ sectionCapNotice });
+      {
+        onNotice: (sectionCapNotice) => {
+          if (sectionCapNotice !== this.snapshot.sectionCapNotice)
+            this.updateSnapshot({ sectionCapNotice });
+        },
+        onFilled: (sectionCapPolygons) => {
+          if (sectionCapPolygons !== this.snapshot.sectionCapPolygons)
+            this.updateSnapshot({ sectionCapPolygons });
+        },
       },
     );
     this.interactions = new SceneInteractions({

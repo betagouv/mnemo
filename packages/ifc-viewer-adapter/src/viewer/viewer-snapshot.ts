@@ -31,6 +31,7 @@ export function createEmptyViewerSnapshot(): IfcViewerSnapshot {
     },
     section: createEmptySectionSnapshot(),
     sectionCapNotice: null,
+    sectionCapPolygons: 0,
     pointClouds: [],
     pointCloudOptions: { pointSize: 2 },
     north: projectNorth,

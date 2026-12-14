@@ -87,6 +87,7 @@ function createHarness(
     dispose: vi.fn(),
   };
   const notices: (string | null)[] = [];
+  const filled: number[] = [];
   const caps = new SectionCaps(
     {
       renderer: renderer as unknown as Renderer,
@@ -94,10 +95,13 @@ function createHarness(
         ["model", { meshIds: new Set([1, 2, 3]), modelIndex: 0 }],
       ]),
     },
-    (notice) => notices.push(notice),
+    {
+      onNotice: (notice) => notices.push(notice),
+      onFilled: (polygons) => filled.push(polygons),
+    },
     worker,
   );
-  return { caps, notices, renderer, requests, uploads, worker };
+  return { caps, filled, notices, renderer, requests, uploads, worker };
 }
 
 describe("SectionCaps", () => {
@@ -205,7 +209,7 @@ describe("SectionCaps", () => {
   });
 
   it("uploads the cap again without the hidden or non-isolated elements, without cutting again", async () => {
-    const { caps, requests, uploads, worker } = createHarness();
+    const { caps, filled, requests, uploads, worker } = createHarness();
     caps.sync([horizontalPlane(1)], everythingShown);
     await vi.waitUntil(() => requests.length === 1);
     requests[0]!.answer([{ capKey: null, polygons: [polygon(1), polygon(2)] }]);
@@ -221,6 +225,7 @@ describe("SectionCaps", () => {
     });
 
     expect(uploads.map((upload) => upload.ids)).toEqual([[1, 2], [2], [1]]);
+    expect(filled).toEqual([2, 1, 1]);
     expect(worker.compute).toHaveBeenCalledOnce();
   });
 
