@@ -24,24 +24,15 @@
   stroke-dasharray: none;
 }
 
+/* Gizmo axes are the renderer's, Y up: its Y is the scene's Z and its Z the scene's Y. */
 .root [data-axis="x"] {
-  --axis-color: #ce2430;
+  --axis-color: var(--mnemo-axis-x);
 }
 .root [data-axis="y"] {
-  --axis-color: #18753c;
+  --axis-color: var(--mnemo-axis-z);
 }
 .root [data-axis="z"] {
-  --axis-color: #235cd5;
-}
-
-:global([data-fr-theme="dark"]) .root [data-axis="x"] {
-  --axis-color: #ff747c;
-}
-:global([data-fr-theme="dark"]) .root [data-axis="y"] {
-  --axis-color: #65df99;
-}
-:global([data-fr-theme="dark"]) .root [data-axis="z"] {
-  --axis-color: #8aafff;
+  --axis-color: var(--mnemo-axis-y);
 }
 
 .handle {

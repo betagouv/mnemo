@@ -13,13 +13,19 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import styles from "./view-cube.module.css";
 
-const faces: { view: ViewerPresetView; label: string; shortLabel: string }[] = [
-  { view: "front", label: "Vue de face", shortLabel: "Face" },
-  { view: "back", label: "Vue arrière", shortLabel: "Arrière" },
-  { view: "top", label: "Vue de dessus", shortLabel: "Dessus" },
-  { view: "bottom", label: "Vue de dessous", shortLabel: "Dessous" },
-  { view: "right", label: "Vue de droite", shortLabel: "Droite" },
-  { view: "left", label: "Vue de gauche", shortLabel: "Gauche" },
+/** Each face carries the colour of the scene axis it is perpendicular to. */
+const faces: {
+  view: ViewerPresetView;
+  label: string;
+  shortLabel: string;
+  axis: "x" | "y" | "z";
+}[] = [
+  { view: "front", label: "Vue de face", shortLabel: "Face", axis: "y" },
+  { view: "back", label: "Vue arrière", shortLabel: "Arrière", axis: "y" },
+  { view: "top", label: "Vue de dessus", shortLabel: "Dessus", axis: "z" },
+  { view: "bottom", label: "Vue de dessous", shortLabel: "Dessous", axis: "z" },
+  { view: "right", label: "Vue de droite", shortLabel: "Droite", axis: "x" },
+  { view: "left", label: "Vue de gauche", shortLabel: "Gauche", axis: "x" },
 ];
 
 /** Cardinal points clockwise from north, seen from above. */
@@ -196,10 +202,11 @@ export function ViewCube({
               </span>
             ))}
           </div>
-          {faces.map(({ view, label, shortLabel }) => (
+          {faces.map(({ view, label, shortLabel, axis }) => (
             <button
               aria-label={label}
               className={`${styles.face} ${styles[view]}`}
+              data-axis={axis}
               key={view}
               onClick={() => getViewer()?.setPresetView(view)}
               title={label}
