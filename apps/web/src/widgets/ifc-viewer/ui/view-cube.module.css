@@ -131,10 +131,14 @@
   height: 100%;
   padding: 0;
   place-items: center;
-  border: 1px solid var(--border-default-blue-france);
+  border: 1px solid var(--axis-color);
   border-radius: 0;
-  color: var(--text-action-high-blue-france);
-  background: var(--background-alt-blue-france);
+  color: var(--text-title-grey);
+  background: color-mix(
+    in srgb,
+    var(--axis-color) 22%,
+    var(--background-default-grey)
+  );
   backface-visibility: hidden;
   cursor: pointer;
   font-size: 0.58rem;
@@ -146,10 +150,25 @@
 
 .face:hover,
 .face:focus-visible {
-  border-color: var(--border-default-blue-france);
-  outline: 2px solid var(--border-default-blue-france);
+  outline: 2px solid var(--axis-color);
   outline-offset: -3px;
-  background: var(--background-alt-blue-france-hover);
+  background: color-mix(
+    in srgb,
+    var(--axis-color) 38%,
+    var(--background-default-grey)
+  );
+}
+
+.face[data-axis="x"] {
+  --axis-color: var(--mnemo-axis-x);
+}
+
+.face[data-axis="y"] {
+  --axis-color: var(--mnemo-axis-y);
+}
+
+.face[data-axis="z"] {
+  --axis-color: var(--mnemo-axis-z);
 }
 
 .front {

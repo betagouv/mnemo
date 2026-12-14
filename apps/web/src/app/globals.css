@@ -8,6 +8,16 @@
   --mnemo-blue-dark: var(--background-action-high-blue-france-hover);
   --mnemo-soft: var(--background-alt-blue-france);
   --mnemo-mint: var(--background-contrast-success);
+  /* Scene axes, IFC Z up: shared by the section gizmos and the view cube. */
+  --mnemo-axis-x: #ce2430;
+  --mnemo-axis-y: #18753c;
+  --mnemo-axis-z: #235cd5;
+}
+
+:root[data-fr-theme="dark"] {
+  --mnemo-axis-x: #ff747c;
+  --mnemo-axis-y: #65df99;
+  --mnemo-axis-z: #8aafff;
 }
 
 * {
