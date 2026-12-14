@@ -13,6 +13,19 @@
   display: none;
 }
 
+/* Replayed each time the panel leaves `hidden`. */
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-0.75rem);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .root {
+    animation: slide-in 180ms ease-out;
+  }
+}
+
 .header {
   padding: 0.55rem 0.75rem 0.55rem 1rem;
 }

@@ -1,3 +1,4 @@
+import { defaultUserSettings } from "@mnemo/contracts/user-settings";
 import type {
   GeometryProcessor,
   MeshData,
@@ -22,6 +23,7 @@ function createHarness({
   rendererInit,
 }: { rendererInit?: () => Promise<void> } = {}) {
   const calls = {
+    maxPixelRatio: null as number | null,
     rendererCreated: 0,
     rendererInitialized: 0,
     geometryInitialized: 0,
@@ -273,6 +275,10 @@ function createHarness({
     requestRender: () => {
       renderRequested = true;
     },
+    setMaxPixelRatio: (ratio: number) => {
+      calls.maxPixelRatio = ratio;
+      renderRequested = true;
+    },
     peekRenderRequest: () => renderRequested,
     consumeRenderRequest: () => {
       const requested = renderRequested;
@@ -370,7 +376,7 @@ function createHarness({
   const canvas = {
     width: 1_000,
     height: 700,
-    style: {},
+    style: {} as { filter?: string },
     addEventListener: (
       type: string,
       listener: EventListenerOrEventListenerObject,
@@ -675,6 +681,7 @@ function createHarness({
 
   return {
     calls,
+    canvas,
     controller: new IfcViewerController(canvas, runtime),
     setCanvasPixelSize(width: number, height: number) {
       canvas.width = width;
@@ -837,6 +844,56 @@ describe("IfcViewerController", () => {
     advanceFrame();
 
     expect(calls.lastRenderOptions?.clearColor).toEqual([0.12, 0.12, 0.12, 1]);
+    expect(calls.rendererCreated).toBe(1);
+    expect(calls.fitToView).toBe(0);
+    controller.dispose();
+  });
+
+  it("changes the render style on the existing renderer, and turns its effects off again", async () => {
+    const { calls, canvas, controller, advanceFrame } = createHarness();
+    await controller.init();
+
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      renderStyle: "realistic",
+    });
+    advanceFrame();
+    expect(calls.lastRenderOptions?.sunShadows?.enabled).toBe(true);
+    expect(calls.lastRenderOptions?.environment?.skyEnabled).toBe(true);
+
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      renderStyle: "grayscale",
+    });
+    advanceFrame();
+    expect(calls.lastRenderOptions?.sunShadows).toEqual({ enabled: false });
+    expect(calls.lastRenderOptions?.environment).toEqual({});
+    expect(canvas.style.filter).toBe("grayscale(1)");
+
+    controller.applyUserSettings(defaultUserSettings);
+    expect(canvas.style.filter).toBe("none");
+    expect(calls.rendererCreated).toBe(1);
+    expect(calls.fitToView).toBe(0);
+    controller.dispose();
+  });
+
+  it("draws the display quality and effects the account asks for", async () => {
+    const { calls, controller, advanceFrame } = createHarness();
+    await controller.init();
+
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      displayQuality: "fluid",
+      separationLines: false,
+      contactShading: true,
+    });
+    advanceFrame();
+
+    expect(calls.maxPixelRatio).toBe(0.75);
+    expect(calls.lastRenderOptions?.visualEnhancement).toEqual({
+      contactShading: { quality: "low" },
+      separationLines: { enabled: false },
+    });
     expect(calls.rendererCreated).toBe(1);
     expect(calls.fitToView).toBe(0);
     controller.dispose();

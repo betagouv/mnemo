@@ -15,6 +15,7 @@ import { getMapReferenceService } from "@/server/ifc/map-reference-service-facto
 import { getPointCloudSettingsService } from "@/server/point-clouds/point-cloud-settings-service-factory";
 import { getPointCloudSourceService } from "@/server/point-clouds/point-cloud-source-service-factory";
 import { getProjectService } from "@/server/projects/project-service-factory";
+import { getUserSettingsService } from "@/server/user-settings/user-settings-service-factory";
 import { isAssistantConfigured } from "@/shared/config/assistant/server-only";
 import { selectIfcProcessing } from "@/shared/config/ifc-processing/server-only";
 import { isIfcMcpConfigured } from "@/shared/config/ifc-mcp/server-only";
@@ -43,6 +44,7 @@ export async function ProjectViewerScreen({
     dataTables,
     bcfTopics,
     ifcCacheSecret,
+    userSettings,
   ] = await Promise.all([
     getAssetService().list(actorId, project.id),
     getFloorPlanService().list(actorId, project.id),
@@ -54,6 +56,7 @@ export async function ProjectViewerScreen({
       ? getBcfTopicService().summaries(actorId, project.id)
       : Promise.resolve([]),
     getIfcCacheKeyService().find(actorId, project.id),
+    getUserSettingsService().get(actorId),
   ]);
   // The oldest model loads first, so that it defines the project's frame.
   const ifcSources = assets
@@ -172,6 +175,7 @@ export async function ProjectViewerScreen({
           initialBimFilters={bimFilters}
           initialMeasurements={measurements}
           initialDataTables={dataTables}
+          initialUserSettings={userSettings}
           mapReference={mapReference}
           canManageFloorPlans={hasProjectPermission(project, "project:update")}
           canManageDataTables={hasProjectPermission(project, "project:update")}

@@ -37,3 +37,19 @@ export async function captureBcfSnapshot<T>(
   }
   return { snapshot: blob, state };
 }
+
+/** Redraws a capture through the CSS filter its canvas is displayed with. */
+export async function filterSnapshot(snapshot: Blob, filter: string) {
+  if (filter === "none") return snapshot;
+  const bitmap = await createImageBitmap(snapshot);
+  try {
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext("2d");
+    if (!context) return snapshot;
+    context.filter = filter;
+    context.drawImage(bitmap, 0, 0);
+    return await canvas.convertToBlob({ type: "image/png" });
+  } finally {
+    bitmap.close();
+  }
+}

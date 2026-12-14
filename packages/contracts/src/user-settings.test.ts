@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import {
+  defaultUserSettings,
+  storedUserSettingsSchema,
+  userSettingsSchema,
+} from "./user-settings";
+
+describe("user settings", () => {
+  it("accepts the default settings", () => {
+    expect(userSettingsSchema.parse(defaultUserSettings)).toEqual(
+      defaultUserSettings,
+    );
+  });
+
+  it("rejects a render style the application does not offer", () => {
+    expect(
+      userSettingsSchema.safeParse({
+        ...defaultUserSettings,
+        renderStyle: "wireframe",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("reads an empty stored document as the default settings", () => {
+    expect(storedUserSettingsSchema.parse({})).toEqual(defaultUserSettings);
+  });
+
+  it("keeps the stored settings it knows beside one that was removed since", () => {
+    expect(
+      storedUserSettingsSchema.parse({
+        renderStyle: "wireframe",
+        displayQuality: "fluid",
+      }),
+    ).toEqual({ ...defaultUserSettings, displayQuality: "fluid" });
+  });
+});

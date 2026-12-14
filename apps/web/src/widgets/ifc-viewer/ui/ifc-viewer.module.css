@@ -106,25 +106,38 @@
   }
 }
 
+/* The tool rail and the panels sit above the canvas, which keeps its size:
+   resizing it at each opening made the scene jump. Only the pinned explorer
+   moves the canvas. */
 .stage {
+  z-index: 0;
+  left: 0;
+}
+
+/* Screens and cards that must stay clear of the rail and of the open panel. */
+.overlays {
+  position: absolute;
+  inset: 0;
   left: 4.5rem;
+  pointer-events: none;
 }
-.shell[data-panel-open="true"] .stage {
-  left: calc(4.5rem + var(--viewer-panel-width));
+.overlays > * {
+  pointer-events: auto;
 }
-.shell[data-explorer-pinned="true"] .stage {
-  left: calc(
-    4.5rem + var(--viewer-explorer-width) + 0.75rem + var(--viewer-panel-width)
-  );
-}
-@media (width < 90rem) {
-  .shell[data-explorer-pinned="true"] .stage {
+@media (width > 48rem) {
+  .shell[data-panel-open="true"] .overlays {
     left: calc(4.5rem + var(--viewer-panel-width));
   }
 }
-@media (width <= 48rem) {
-  .shell[data-panel-open="true"] .stage {
+@media (width >= 90rem) {
+  .shell[data-explorer-docked="true"] .stage {
+    left: calc(4.5rem + var(--viewer-explorer-width));
+  }
+  .shell[data-explorer-docked="true"] .overlays {
     left: 0;
+  }
+  .shell[data-explorer-pinned="true"] .overlays {
+    left: calc(0.75rem + var(--viewer-panel-width));
   }
 }
 

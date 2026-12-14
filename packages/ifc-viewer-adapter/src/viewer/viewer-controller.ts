@@ -22,6 +22,10 @@ import type {
   CreateBcfTopicInput,
 } from "@mnemo/contracts/bcf";
 import { MIN_ISOLATION_CONTEXT_OPACITY } from "@mnemo/contracts/bim-filters";
+import {
+  defaultUserSettings,
+  type UserSettings,
+} from "@mnemo/contracts/user-settings";
 import type {
   PointCloudGeoreference,
   PointCloudTransform,
@@ -53,6 +57,11 @@ import {
 import { GpuFrameBacklog } from "./gpu-frame-backlog";
 import { startRenderer } from "./renderer-start";
 import { SceneInteractions } from "./scene-interactions";
+import {
+  maxPixelRatio,
+  renderStyleFilter,
+  renderStyleOptions,
+} from "./render-style";
 import { entityBounds } from "./entity-bounds";
 import { StableIdSet } from "./stable-id-set";
 import { SectionController } from "../section/section-controller";
@@ -190,6 +199,8 @@ export class IfcViewerController {
     this.updateSnapshot({ history }),
   );
   private projectionSwitchGeneration = 0;
+  private userSettings = defaultUserSettings;
+  private renderStyleOptions = renderStyleOptions(defaultUserSettings);
   private backgroundColor: [number, number, number, number] = [
     0.97, 0.97, 0.985, 1,
   ];
@@ -629,6 +640,15 @@ export class IfcViewerController {
   setBackgroundColor(color: [number, number, number, number]) {
     this.backgroundColor = color;
     this.renderer.requestRender();
+  }
+
+  /** Display preferences of the account: outside the display history. */
+  applyUserSettings(settings: UserSettings) {
+    this.userSettings = settings;
+    this.renderStyleOptions = renderStyleOptions(settings);
+    this.canvas.style.filter = renderStyleFilter(settings.renderStyle);
+    // Also asks for the frame that shows the other settings.
+    this.renderer.setMaxPixelRatio(maxPixelRatio(settings.displayQuality));
   }
 
   setPointCloudPointBudget(pointBudget: number) {
@@ -1284,6 +1304,7 @@ export class IfcViewerController {
             isInteracting: frame.moving,
           }),
       clearColor: this.backgroundColor,
+      ...this.renderStyleOptions,
       selectedId:
         this.snapshot.selection && this.snapshot.activeModelId
           ? this.federation.toGlobalId(
@@ -1472,6 +1493,7 @@ export class IfcViewerController {
       hiddenIds: this.hiddenIds,
       colorOverrides: this.colorOverrides,
       renderScene: () => this.renderScene({ kind: "capture" }),
+      snapshotFilter: renderStyleFilter(this.userSettings.renderStyle),
       bcfObjects: () => this.bcfObjects(),
       applyVisualPlan: (plan: IfcVisualPlan) => this.applyVisualPlan(plan),
       commitSelection: (selectedIds: number[]) => {
