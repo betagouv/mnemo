@@ -13,20 +13,17 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import styles from "./view-cube.module.css";
 
-/** Each face carries the colour of the scene axis it is perpendicular to. */
-const faces: {
-  view: ViewerPresetView;
-  label: string;
-  shortLabel: string;
-  axis: "x" | "y" | "z";
-}[] = [
-  { view: "front", label: "Vue de face", shortLabel: "Face", axis: "y" },
-  { view: "back", label: "Vue arrière", shortLabel: "Arrière", axis: "y" },
-  { view: "top", label: "Vue de dessus", shortLabel: "Dessus", axis: "z" },
-  { view: "bottom", label: "Vue de dessous", shortLabel: "Dessous", axis: "z" },
-  { view: "right", label: "Vue de droite", shortLabel: "Droite", axis: "x" },
-  { view: "left", label: "Vue de gauche", shortLabel: "Gauche", axis: "x" },
+const faces: { view: ViewerPresetView; label: string; shortLabel: string }[] = [
+  { view: "front", label: "Vue de face", shortLabel: "Face" },
+  { view: "back", label: "Vue arrière", shortLabel: "Arrière" },
+  { view: "top", label: "Vue de dessus", shortLabel: "Dessus" },
+  { view: "bottom", label: "Vue de dessous", shortLabel: "Dessous" },
+  { view: "right", label: "Vue de droite", shortLabel: "Droite" },
+  { view: "left", label: "Vue de gauche", shortLabel: "Gauche" },
 ];
+
+/** Scene axes, IFC Z up: one coloured cube edge each. */
+const sceneAxes = ["x", "y", "z"] as const;
 
 /** Cardinal points clockwise from north, seen from above. */
 const cardinalPoints = [
@@ -211,11 +208,10 @@ export function ViewCube({
               </span>
             ))}
           </div>
-          {faces.map(({ view, label, shortLabel, axis }) => (
+          {faces.map(({ view, label, shortLabel }) => (
             <button
               aria-label={label}
               className={`${styles.face} ${styles[view]}`}
-              data-axis={axis}
               key={view}
               onClick={() => getViewer()?.setPresetView(view)}
               title={label}
@@ -223,6 +219,14 @@ export function ViewCube({
             >
               {shortLabel}
             </button>
+          ))}
+          {sceneAxes.map((axis) => (
+            <span
+              aria-hidden="true"
+              className={styles.axisEdge}
+              data-axis={axis}
+              key={axis}
+            />
           ))}
         </div>
       </div>

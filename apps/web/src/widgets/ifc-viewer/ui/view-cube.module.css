@@ -132,13 +132,15 @@
   height: 100%;
   padding: 0;
   place-items: center;
-  border: 1px solid var(--axis-color);
+  /* Faint and translucent, so that the three axis edges stand out. */
+  border: 1px solid
+    color-mix(in srgb, var(--border-default-blue-france) 30%, transparent);
   border-radius: 0;
-  color: var(--text-title-grey);
+  color: var(--text-action-high-blue-france);
   background: color-mix(
     in srgb,
-    var(--axis-color) 22%,
-    var(--background-default-grey)
+    var(--background-alt-blue-france) 55%,
+    transparent
   );
   backface-visibility: hidden;
   cursor: pointer;
@@ -151,25 +153,13 @@
 
 .face:hover,
 .face:focus-visible {
-  outline: 2px solid var(--axis-color);
+  outline: 2px solid var(--border-default-blue-france);
   outline-offset: -3px;
   background: color-mix(
     in srgb,
-    var(--axis-color) 38%,
-    var(--background-default-grey)
+    var(--background-alt-blue-france-hover) 80%,
+    transparent
   );
-}
-
-.face[data-axis="x"] {
-  --axis-color: var(--mnemo-axis-x);
-}
-
-.face[data-axis="y"] {
-  --axis-color: var(--mnemo-axis-y);
-}
-
-.face[data-axis="z"] {
-  --axis-color: var(--mnemo-axis-z);
 }
 
 .front {
@@ -194,6 +184,56 @@
 
 .left {
   transform: rotateY(-90deg) translateZ(2rem);
+}
+
+/*
+ * The three cube edges that leave its left, front, bottom corner carry the
+ * colours of the scene axes, IFC Z up. They are their own elements so that
+ * they show through the faces when the corner is behind the cube. CSS +X is
+ * scene +X, CSS −Y is scene +Z and CSS −Z is scene +Y.
+ */
+.axisEdge {
+  --edge-thickness: 0.14rem;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+  transform: translateZ(2rem) var(--edge-turn);
+  transform-origin: 0 0;
+  transform-style: preserve-3d;
+}
+
+.axisEdge[data-axis="x"] {
+  --edge-color: var(--mnemo-axis-x);
+  --edge-turn: rotateZ(0deg);
+}
+
+.axisEdge[data-axis="y"] {
+  --edge-color: var(--mnemo-axis-y);
+  --edge-turn: rotateY(90deg);
+}
+
+.axisEdge[data-axis="z"] {
+  --edge-color: var(--mnemo-axis-z);
+  --edge-turn: rotateZ(-90deg);
+}
+
+/* Two crossed strips, so that the edge keeps its thickness from every side. */
+.axisEdge::before,
+.axisEdge::after {
+  position: absolute;
+  top: calc(-0.5 * var(--edge-thickness));
+  left: 0;
+  width: 100%;
+  height: var(--edge-thickness);
+  background: var(--edge-color);
+  content: "";
+}
+
+.axisEdge::after {
+  transform: rotateX(90deg);
 }
 
 .controls {
