@@ -2,7 +2,10 @@
 
 import Button from "@codegouvfr/react-dsfr/Button";
 import { useState } from "react";
-import type { ProjectAccessOverview } from "@mnemo/contracts/project-access";
+import type {
+  PastCollaborator,
+  ProjectAccessOverview,
+} from "@mnemo/contracts/project-access";
 import { RoleEditor } from "./role-editor";
 import { MemberEditor } from "./member-editor";
 import { InvitationEditor } from "./invitation-editor";
@@ -11,9 +14,11 @@ import { PendingInvitation } from "./pending-invitation";
 export function ProjectAccessManager({
   projectId,
   overview,
+  pastCollaborators,
 }: {
   projectId: string;
   overview: ProjectAccessOverview;
+  pastCollaborators: PastCollaborator[];
 }) {
   const [showMemberForm, setShowMemberForm] = useState(false);
   const [showRoleForm, setShowRoleForm] = useState(false);
@@ -42,7 +47,11 @@ export function ProjectAccessManager({
           </Button>
         </div>
         {showMemberForm ? (
-          <InvitationEditor projectId={projectId} roles={overview.roles} />
+          <InvitationEditor
+            pastCollaborators={pastCollaborators}
+            projectId={projectId}
+            roles={overview.roles}
+          />
         ) : null}
         <ul className="m-0 list-none border-t border-[var(--border-default-grey)] p-0">
           {overview.members.map((member) => (

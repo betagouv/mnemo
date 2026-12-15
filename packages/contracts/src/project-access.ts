@@ -94,6 +94,12 @@ export type ProjectMemberAccess = {
   permissions: ProjectPermission[];
 };
 
+/** Someone who shares another project with the actor, not yet in this one. */
+export type PastCollaborator = {
+  name: string;
+  email: string;
+};
+
 export type ProjectAccessOverview = {
   roles: CustomProjectRole[];
   members: ProjectMemberAccess[];

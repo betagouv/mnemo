@@ -289,3 +289,77 @@ describe("project invitations and access persistence", () => {
     ).toBeNull();
   });
 });
+
+describe("past collaborators suggested for an invitation", () => {
+  const suggestionNonce = randomUUID();
+  const emailOf = (name: string) =>
+    `${name}-${suggestionNonce}@example.invalid`;
+  const names = ["inviter", "zoe", "adele", "member", "pending", "stranger"];
+  const projectIds: string[] = [];
+
+  afterAll(async () => {
+    const database = getRuntimePrismaDatabase();
+    await database.projects.deleteMany({ where: { id: { in: projectIds } } });
+    await database.users.deleteMany({
+      where: { email: { in: names.map(emailOf) } },
+    });
+  });
+
+  it("lists the members of the owner's other projects who are neither members nor invited here", async () => {
+    const database = getRuntimePrismaDatabase();
+    const users = new Map<string, string>();
+    for (const name of names) {
+      const user = await database.users.create({
+        data: {
+          email: emailOf(name),
+          display_name: name,
+          email_verified: true,
+        },
+      });
+      users.set(name, user.id);
+    }
+    const idOf = (name: string) => users.get(name)!;
+    const projects = getProjectService();
+    const earlier = await projects.create(idOf("inviter"), {
+      title: "Earlier",
+    });
+    const current = await projects.create(idOf("inviter"), {
+      title: "Current",
+    });
+    const foreign = await projects.create(idOf("stranger"), {
+      title: "Foreign",
+    });
+    projectIds.push(earlier.id, current.id, foreign.id);
+    await database.project_members.createMany({
+      data: [
+        ...["zoe", "adele", "member", "pending"].map((name) => ({
+          project_id: earlier.id,
+          user_id: idOf(name),
+        })),
+        { project_id: current.id, user_id: idOf("member") },
+        { project_id: foreign.id, user_id: idOf("zoe") },
+      ],
+    });
+    await getProjectInvitationService().issue(idOf("inviter"), {
+      projectId: current.id,
+      email: emailOf("pending"),
+      baseRole: "viewer",
+      roleIds: [],
+      permissions: [],
+    });
+    const access = getProjectAccessService();
+
+    expect(
+      await access.listPastCollaborators(idOf("inviter"), current.id),
+    ).toEqual([
+      { name: "adele", email: emailOf("adele") },
+      { name: "zoe", email: emailOf("zoe") },
+    ]);
+    expect(
+      await access.listPastCollaborators(idOf("inviter"), earlier.id),
+    ).toEqual([]);
+    await expect(
+      access.listPastCollaborators(idOf("member"), current.id),
+    ).rejects.toBeInstanceOf(ProjectAccessDeniedError);
+  });
+});

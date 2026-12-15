@@ -28,6 +28,11 @@ export class ProjectAccessService {
     return this.access.list(projectId);
   }
 
+  async listPastCollaborators(actorId: string, projectId: string) {
+    await this.requireOwner(actorId, projectId);
+    return this.access.listPastCollaborators(actorId, projectId);
+  }
+
   async createRole(actorId: string, input: CreateProjectRoleInput) {
     await this.requireOwner(actorId, input.projectId);
     return this.access.createRole(actorId, input);
