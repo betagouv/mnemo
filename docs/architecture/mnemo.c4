@@ -17,142 +17,156 @@ model {
   browser = application 'Navigateur' {
     technology 'React, DSFR, WebGPU'
 
-    workspace = component 'Espace projets' 'Pages, formulaires et panneaux'
-    viewer = component 'Scène de projet' 'Contrôleur WebGPU unique, couches IFC fédérées, relevés 3D LOD et panneaux DSFR'
-    assistantUi = component 'Chat' 'assistant-ui et outils de scène'
+    workspace = component 'Espace projets' 'Dossiers, fichiers, accès, comptes et réglages'
+    viewer = component 'Scène de projet' 'Contrôleur WebGPU unique : IFC fédérés, nuages COPC, plans, coupes, mesures, filtres, tableaux et BCF'
+    workers = component 'Workers' 'Décodage des lots de géométrie, plans d’étage et surfaces de coupe'
+    ifcCache = component 'Cache IFC' 'IndexedDB, copies chiffrées par compte et par fichier'
   }
 
   web = application 'Application Mnemo' {
     technology 'Next.js App Router'
 
-    pages = component 'Server Components' 'Projet, fichiers prêts, réglages, BCF et fils de conversation'
+    pages = component 'Server Components' 'Lectures initiales : dossiers, fichiers, réglages, BCF'
     actions = component 'Server Actions' 'Mutations validées par Zod'
-    reads = component 'Route Handlers' 'Accès autorisé aux originaux, sources point cloud et flux IFC'
-    protocols = component 'Routes dédiées' 'Streaming assistant et archives BCF'
-    usecases = component 'Services applicatifs' 'Autorisations et règles métier'
-    adapters = component 'Adaptateurs' 'Prisma, S3, BCF et IFC-Lite MCP'
-    jobs = component 'Orchestrateur de jobs' 'Réservations PostgreSQL, reprises et déclenchement COPC à la demande'
+    routes = component 'Route Handlers' 'Authentification, accès aux fichiers, flux et artefacts IFC, sources COPC, archives BCF'
+    usecases = component 'Services applicatifs' 'Autorisations par projet et règles métier'
+    adapters = component 'Adaptateurs' 'Prisma, S3, BCF, serveur IFC et e-mail'
+    jobs = component 'Files de traitement' 'Jobs durables de conversion, de traitement IFC et de suppression, réservés dans PostgreSQL'
   }
 
-  copc = service 'COPC one-off' 'Conversion LAS/LAZ ponctuelle, sans connexion à PostgreSQL' {
-    technology 'Untwine, S3'
-  }
-  rust = service 'IFC-Lite Rust + passerelle' 'Lit le S3 signé et streame la géométrie Parquet'
-  mcp = service 'IFC-Lite MCP' 'Requêtes sémantiques IFC en lecture seule'
-  openrouter = service 'OpenRouter' 'Modèle LLM externe'
-  postgres = database 'PostgreSQL' 'Projets, membres, fichiers, jobs, alignements, BCF et conversations'
-  minio = storage 'MinIO / S3' 'Originaux IFC et nuages, COPC et screenshots BCF'
+  oneoff = service 'One-offs de traitement' 'Processus jetables, sans connexion à PostgreSQL : conteneur local ou one-off Scalingo' {
+    technology 'Node.js, S3'
 
-  user -> browser.workspace 'gère ses projets et fichiers'
+    copc = component 'Conversion COPC' 'LAS/LAZ vers COPC avec Untwine'
+    ifcProcessing = component 'Traitement IFC' 'Serveur IFC-Lite sans cache de géométrie, écrit un objet ifc-stream-v2'
+  }
+  rust = service 'Serveur IFC-Lite' 'Fork Mnemo et passerelle : lit l’original sur S3 et diffuse géométrie et modèle de données' {
+    technology 'Rust, Parquet'
+  }
+  brevo = service 'Brevo' 'E-mails de vérification, de réinitialisation et d’invitation'
+  postgres = database 'PostgreSQL' 'Comptes, projets, membres, fichiers, jobs, repère du projet, BCF, filtres, tableaux, plans, mesures et réglages'
+  s3 = storage 'Stockage objet S3' 'MinIO en local : originaux IFC et nuages, COPC, flux IFC traités, avancement des one-offs et captures BCF'
+
+  user -> browser.workspace 'gère ses dossiers et ses fichiers'
   user -> browser.viewer 'inspecte la scène'
-  user -> browser.assistantUi 'pose des questions'
 
   browser.workspace -> web.pages 'navigue'
-  browser.workspace -> web.actions 'crée, téléverse, supprime et annote'
-  browser.workspace -> minio 'envoie les originaux par URL signée'
-  browser.viewer -> web.reads 'obtient des URLs signées et les réglages'
-  browser.viewer -> minio 'lit les petits IFC et COPC par URL signée'
-  browser.viewer -> web.reads 'reçoit les lots Parquet et le modèle des gros IFC'
-  browser.assistantUi -> web.protocols 'ouvre un flux de chat'
-  browser.assistantUi -> browser.viewer 'applique les outils visuels'
+  browser.workspace -> web.actions 'crée, téléverse, invite et supprime'
+  browser.workspace -> web.routes 's’authentifie et suit les traitements'
+  browser.workspace -> s3 'envoie les originaux par URL signée'
+  browser.viewer -> web.actions 'enregistre BCF, filtres, tableaux, plans, mesures et réglages'
+  browser.viewer -> web.routes 'lit les accès, les artefacts et les flux IFC, les archives BCF'
+  browser.viewer -> s3 'lit les petits IFC et le COPC par URL signée'
+  browser.viewer -> browser.workers 'délègue décodage, plans et coupes'
+  browser.viewer -> browser.ifcCache 'enregistre et rejoue les modèles traités par le serveur'
 
   web.pages -> web.usecases 'lit les données initiales'
   web.actions -> web.usecases 'exécute les mutations'
-  web.reads -> web.usecases 'autorise les lectures'
-  web.protocols -> web.usecases 'autorise les échanges'
+  web.routes -> web.usecases 'autorise les lectures et les échanges'
   web.usecases -> web.adapters 'utilise les ports métier'
   web.adapters -> postgres 'lit et écrit les métadonnées'
-  web.adapters -> minio 'signe les accès et lit les originaux'
-  web.reads -> rust 'demande le parsing via URL GET S3 signée'
-  rust -> minio 'lit les originaux IFC directement'
-  web.jobs -> postgres 'réserve les jobs et publie les résultats'
-  web.jobs -> minio 'vérifie les résultats et supprime les objets'
-  web.jobs -> copc 'lance une conversion à la demande'
-  copc -> minio 'lit le LAS/LAZ et écrit le COPC'
-  web.protocols -> openrouter 'streaming LLM'
-  web.protocols -> mcp 'interroge la sémantique IFC'
-  web.adapters -> mcp 'alimente un cache IFC jetable'
-
+  web.adapters -> s3 'signe les accès, lit les artefacts et les captures'
+  web.adapters -> rust 'demande la lecture d’un IFC par URL S3 signée'
+  web.adapters -> brevo 'envoie les e-mails'
+  rust -> s3 'lit les originaux IFC directement'
+  web.jobs -> postgres 'réserve les jobs, publie avancement et résultats'
+  web.jobs -> s3 'lit l’avancement, vérifie les résultats et supprime les objets'
+  web.jobs -> oneoff.copc 'lance une conversion'
+  web.jobs -> oneoff.ifcProcessing 'lance un traitement IFC'
+  oneoff.copc -> s3 'lit le LAS/LAZ, écrit le COPC et son avancement'
+  oneoff.ifcProcessing -> s3 'lit l’IFC, écrit le flux traité et son avancement'
 }
 
 views {
   view index {
     title 'Mnemo — vue d’ensemble'
     description 'Runtimes, sources de vérité et dépendances externes.'
-    include user, browser, web, copc, rust, mcp, openrouter, postgres, minio
+    include user, browser, web, oneoff, rust, brevo, postgres, s3
   }
 
   view application {
     title 'Frontières du monolithe Next.js'
-    description 'UI React, transports Next.js, services métier et adaptateurs de stockage.'
-    include browser.*, web.*, postgres, minio, mcp, openrouter
+    description 'UI React, transports Next.js, services métier, adaptateurs et files de traitement.'
+    include browser.*, web.*, oneoff, rust, brevo, postgres, s3
+  }
+
+  view processing {
+    title 'Traitements hors requête HTTP'
+    description 'Next.js orchestre les files ; le travail lourd tourne dans des one-offs jetables qui ne parlent qu’au stockage objet.'
+    include web.jobs, oneoff.*, postgres, s3
   }
 
   dynamic view upload {
     title 'Téléversement et traitement asynchrone'
-    description 'L’IFC est prêt dès le dépôt ; seul le LAS/LAZ demande une conversion COPC ponctuelle.'
+    description 'L’IFC est prêt dès le dépôt et son traitement serveur se fait une fois, à côté ; le LAS/LAZ attend sa conversion COPC.'
     user -> browser.workspace 'choisit un IFC ou un nuage de points'
     browser.workspace -> web.actions 'demande une URL de dépôt'
     web.actions -> web.usecases 'vérifie le projet et prépare le fichier'
     web.usecases -> postgres 'crée le fichier en attente'
-    web.usecases -> minio 'signe le dépôt'
+    web.usecases -> s3 'signe le dépôt'
     web.actions -> browser.workspace 'renvoie l’URL signée'
-    browser.workspace -> minio 'PUT de l’original, directement'
+    browser.workspace -> s3 'PUT de l’original, directement'
     browser.workspace -> web.actions 'confirme le dépôt'
-    web.usecases -> minio 'vérifie la taille de l’objet'
-    web.usecases -> postgres 'marque l’IFC prêt ou enfile un job LAS/LAZ'
-    web.jobs -> postgres 'réserve le job LAS/LAZ'
-    web.jobs -> copc 'lance le one-off avec la clé S3'
-    copc -> minio 'lit l’original et écrit le COPC'
-    web.jobs -> minio 'vérifie les artefacts publiés'
-    web.jobs -> postgres 'publie le résultat et le statut'
+    web.usecases -> s3 'vérifie la taille de l’objet'
+    web.usecases -> postgres 'marque l’IFC prêt et enfile un job process_ifc ou de conversion'
+    web.jobs -> postgres 'réserve le job'
+    web.jobs -> oneoff.copc 'LAS/LAZ : lance la conversion avec la clé S3'
+    oneoff.copc -> s3 'lit l’original, écrit le COPC et son avancement'
+    web.jobs -> oneoff.ifcProcessing 'IFC lu par le serveur : lance le traitement'
+    oneoff.ifcProcessing -> s3 'lit l’original, écrit l’objet ifc-stream-v2 et son avancement'
+    web.jobs -> s3 'lit l’avancement et vérifie les artefacts publiés'
+    web.jobs -> postgres 'publie l’avancement, le résultat et le statut du nuage'
+    browser.workspace -> web.routes 'suit l’avancement des fichiers en cours'
   }
 
   dynamic view rendering {
-    title 'Ouverture IFC et nuage de points'
-    description 'Un projet réunit plusieurs IFC et relevés 3D dans un seul renderer et une seule caméra ; le COPC ne charge que les nœuds utiles.'
+    title 'Ouverture d’une scène'
+    description 'Plusieurs IFC et nuages dans un seul renderer et une seule caméra ; un IFC traité par le serveur vient du cache du navigateur, sinon de son artefact, sinon du flux direct.'
     user -> browser.viewer 'ouvre la scène du projet'
-    web.pages -> browser.viewer 'fournit les fichiers prêts et les réglages initiaux'
-    browser.viewer -> web.reads 'demande les sources autorisées de chaque fichier'
-    web.reads -> web.usecases 'vérifie les droits du projet'
-    web.usecases -> postgres 'lit les fichiers et transformations'
-    web.usecases -> minio 'signe originaux et COPC'
-    web.reads -> browser.viewer 'URLs et réglages'
-    browser.viewer -> minio 'lit les petits IFC et le COPC par plages d’octets'
-    browser.viewer -> web.reads 'demande le flux des gros IFC autorisés'
-    web.reads -> rust 'transmet une URL GET S3 signée et courte'
-    rust -> minio 'lit l’original IFC sans passage par le navigateur'
-    rust -> web.reads 'streame les maillages et le modèle'
-    web.reads -> browser.viewer 'relaie les lots Parquet progressifs'
-    browser.viewer -> browser.viewer 'fédère les IFC, règle les couches et rend avec IFC-Lite WebGPU et LOD'
+    web.pages -> browser.viewer 'fournit les fichiers prêts, les réglages initiaux et le secret du cache'
+    browser.viewer -> web.routes 'demande les sources autorisées de chaque fichier'
+    web.routes -> web.usecases 'vérifie les droits du projet'
+    web.usecases -> postgres 'lit fichiers, transformations et repère du projet'
+    web.usecases -> s3 'signe originaux et COPC'
+    web.routes -> browser.viewer 'URLs signées et réglages'
+    browser.viewer -> s3 'lit les petits IFC et les nœuds COPC utiles par plages d’octets'
+    browser.viewer -> browser.ifcCache 'rejoue la copie chiffrée si elle existe'
+    browser.viewer -> web.routes 'sinon lit l’artefact ifc-stream-v2 par tranches Range épinglées par If-Match'
+    web.adapters -> s3 'lit les tranches de l’artefact'
+    browser.viewer -> web.routes 'sans artefact : demande le flux direct'
+    web.adapters -> rust 'transmet une URL GET S3 signée et courte'
+    rust -> s3 'lit l’original IFC sans passage par le navigateur'
+    rust -> web.adapters 'diffuse les maillages et le modèle de données'
+    web.routes -> browser.viewer 'relaie les lots progressifs'
+    browser.viewer -> browser.workers 'décode les lots dans l’ordre'
+    browser.viewer -> browser.ifcCache 'enregistre la copie, lot chiffré par lot chiffré'
+    browser.viewer -> browser.viewer 'aligne les modèles sur le repère du projet et rend avec IFC-Lite WebGPU'
   }
 
-  dynamic view assistant {
-    title 'Chat IFC et actions sur la scène'
-    description 'Le MCP lit la sémantique IFC ; les outils visuels restent exécutés dans le viewer.'
-    user -> browser.assistantUi 'pose une question'
-    browser.assistantUi -> web.protocols 'démarre le flux SSE'
-    web.protocols -> web.usecases 'autorise le projet et le fichier IFC'
-    web.usecases -> postgres 'lit le fil de conversation'
-    web.protocols -> mcp 'exécute des requêtes IFC en lecture seule'
-    web.protocols -> openrouter 'génère la réponse et les appels d’outils'
-    web.protocols -> postgres 'sauvegarde les messages'
-    web.protocols -> browser.assistantUi 'streaming de la réponse'
-    browser.assistantUi -> browser.viewer 'sélectionne, isole ou colore'
+  dynamic view deletion {
+    title 'Suppression d’un fichier ou d’un dossier'
+    description 'La demande rend la main tout de suite ; un job idempotent nettoie les objets.'
+    user -> browser.workspace 'confirme la suppression'
+    browser.workspace -> web.actions 'envoie la commande'
+    web.actions -> web.usecases 'vérifie la permission du projet'
+    web.usecases -> postgres 'marque la ressource en suppression et enfile un job'
+    web.jobs -> postgres 'réserve le job'
+    web.jobs -> s3 'supprime originaux, artefacts dérivés et captures'
+    web.jobs -> postgres 'retire les enregistrements et clôt le job'
   }
 
   dynamic view bcf {
     title 'Remarques BCF et viewpoints'
-    description 'Métadonnées transactionnelles dans PostgreSQL, screenshots dans MinIO, import/export par route dédiée.'
+    description 'Métadonnées transactionnelles dans PostgreSQL, captures dans le stockage objet, import et export par route dédiée.'
     user -> browser.viewer 'crée une remarque sur un élément IFC'
     browser.viewer -> web.actions 'envoie GlobalId, commentaire et viewpoint'
     web.actions -> web.usecases 'autorise et valide la remarque'
     web.usecases -> postgres 'enregistre topic, commentaire et caméra'
-    web.usecases -> minio 'signe le dépôt du screenshot'
-    browser.viewer -> minio 'envoie le screenshot par URL signée'
-    browser.viewer -> web.protocols 'importe ou exporte une archive BCF'
-    web.protocols -> web.usecases 'mappe BCF 2.1/3.0 et contrôle les droits'
+    web.usecases -> s3 'signe le dépôt de la capture'
+    browser.viewer -> s3 'envoie la capture par URL signée'
+    browser.viewer -> web.routes 'importe ou exporte une archive BCF'
+    web.routes -> web.usecases 'mappe BCF 2.1/3.0 et contrôle les droits'
     web.usecases -> postgres 'lit ou écrit les topics BCF'
-    web.usecases -> minio 'lit ou écrit les snapshots'
+    web.usecases -> s3 'lit ou écrit les captures'
   }
 }
