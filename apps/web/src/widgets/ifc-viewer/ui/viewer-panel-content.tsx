@@ -53,6 +53,7 @@ export function ViewerPanelContent({
             </div>
           )}
           <SectionPanel
+            capNotice={snapshot.sectionCapNotice}
             getViewer={getViewer}
             hasIfcGeometry={snapshot.meshCount > 0}
             hasPointCloud={snapshot.pointClouds.some(

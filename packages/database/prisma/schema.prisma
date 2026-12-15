@@ -315,6 +315,7 @@ model projects {
   bim_filters          project_bim_filters?
   map_reference        project_map_references?
   data_tables          project_data_tables[]
+  user_settings        user_settings[]
 
   @@index([created_by])
 }
@@ -345,6 +346,7 @@ model users {
   auth_sessions        auth_sessions[]
   auth_accounts        auth_accounts[]
   bcf_snapshot_uploads bcf_snapshot_uploads[]
+  settings             user_settings[]
 
   @@index([approved_at, created_at(sort: Desc)])
 }
@@ -583,4 +585,17 @@ model project_data_tables {
   project    projects @relation(fields: [project_id], references: [id], onDelete: Cascade)
 
   @@index([project_id, updated_at])
+}
+
+/// The unique index treats a null project as a value (NULLS NOT DISTINCT, in the migration).
+model user_settings {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String    @db.Uuid
+  project_id String?   @db.Uuid
+  settings   Json
+  updated_at DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  user       users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  project    projects? @relation(fields: [project_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, project_id])
 }

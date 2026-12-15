@@ -30,6 +30,8 @@ export function createEmptyViewerSnapshot(): IfcViewerSnapshot {
       contextOpacity: DEFAULT_ISOLATION_CONTEXT_OPACITY,
     },
     section: createEmptySectionSnapshot(),
+    sectionCapNotice: null,
+    sectionCapPolygons: 0,
     pointClouds: [],
     pointCloudOptions: { pointSize: 2 },
     north: projectNorth,

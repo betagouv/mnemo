@@ -7,6 +7,11 @@ import {
   useDataTables,
 } from "@/features/manage-data-tables";
 import { MeasurementEditor } from "@/features/manage-measurements";
+import {
+  UserSettingsPanel,
+  useUserSettings,
+} from "@/features/configure-user-settings";
+import type { UserSettings } from "@mnemo/contracts/user-settings";
 import { ProjectMeasurementsProvider } from "@/entities/measurement";
 import type { ProjectMapReference } from "@mnemo/contracts/map-reference";
 import type { SavedDataTable } from "@mnemo/contracts/data-tables";
@@ -81,6 +86,7 @@ export function ProjectViewer({
   initialBimFilters,
   initialMeasurements,
   initialDataTables,
+  initialUserSettings,
   mapReference,
   canManageFloorPlans,
   canManageDataTables,
@@ -108,6 +114,7 @@ export function ProjectViewer({
   initialBimFilters: SavedBimFilters | null;
   initialMeasurements: SavedMeasurement[];
   initialDataTables: SavedDataTable[];
+  initialUserSettings: UserSettings;
   mapReference: ProjectMapReference | null;
   canManageFloorPlans: boolean;
   canManageBimFilters: boolean;
@@ -140,6 +147,7 @@ export function ProjectViewer({
     projectId,
   });
   useViewerHistoryShortcuts(getViewer);
+  const userSettings = useUserSettings(getViewer, initialUserSettings);
   /** Showing or hiding a survey is a display change that can be undone. */
   const showPointCloud = (assetId: string, visible: boolean) => {
     const fileName =
@@ -244,6 +252,7 @@ export function ProjectViewer({
         } as CSSProperties
       }
       data-explorer-pinned={(explorerPinned && hasToolPanel) || undefined}
+      data-explorer-docked={explorerPinned || undefined}
       data-panel-open={Boolean(activePanel) || showExplorer}
     >
       <ViewerSidePanel
@@ -290,110 +299,14 @@ export function ProjectViewer({
         <canvas
           aria-label={`Vue 3D du projet ${projectName}`}
           data-phase={snapshot.phase}
+          data-render-style={userSettings.settings.renderStyle}
+          data-section-caps={snapshot.sectionCapPolygons}
           className={`${styles.canvas} ${snapshot.section.pickMode ? styles.pickingCanvas : ""}`}
           ref={canvasRef}
           tabIndex={0}
         />
 
         {measurementsEnabled ? <MeasurementOverlay /> : null}
-
-        {floorPlans.plan ? (
-          <div hidden={activePanel !== "floorPlan"}>
-            <FloorPlanView
-              section={snapshot.section}
-              Editor={MeasurementEditor}
-              key={floorPlans.plan.id}
-              title={floorPlans.plan.title}
-              exportTitle={
-                floorPlans.saved.selected?.name || floorPlans.plan.title
-              }
-              exportContext={{
-                projectName,
-                sourceName:
-                  ifcSources.find(
-                    (source) => source.assetId === floorPlans.plan?.assetId,
-                  )?.fileName ?? "Maquette IFC",
-                storeyName: floorPlans.plan.title,
-                verticalDatum: snapshot.models.find(
-                  (model) => model.assetId === floorPlans.plan?.assetId,
-                )?.georeferencing?.verticalDatum,
-                storeyElevation:
-                  snapshot.models
-                    .find((model) => model.assetId === floorPlans.plan?.assetId)
-                    ?.catalog?.storeys.find(
-                      (storey) =>
-                        storey.expressId === floorPlans.plan?.storeyId,
-                    )?.elevation ?? null,
-              }}
-              drawing={floorPlans.plan.drawing}
-              savedPlanId={
-                floorPlans.saved.selected?.assetId ===
-                  floorPlans.plan.assetId &&
-                floorPlans.saved.selected.storeyId === floorPlans.plan.storeyId
-                  ? floorPlans.saved.selected.id
-                  : null
-              }
-              getViewer={getViewer}
-              preset={floorPlans.preset}
-              rules={floorPlans.rules}
-              selectedIds={snapshot.selectedElements
-                .filter(
-                  (element) => element.assetId === floorPlans.plan?.assetId,
-                )
-                .map((element) => element.expressId)}
-              onSelect={(expressId) => {
-                if (expressId === null)
-                  controllerRef.current?.selectEntity(null);
-                else if (floorPlans.plan)
-                  controllerRef.current?.selectModelEntity(
-                    floorPlans.plan.assetId,
-                    expressId,
-                  );
-              }}
-              onSection={(start, end) => {
-                getViewer()?.sectionThroughPoints(start, end);
-
-                openPanel("cutPlane", "cuts");
-              }}
-              onClose={closePanel}
-            />
-          </div>
-        ) : null}
-
-        {dataTableShown ? (
-          <DataTableView
-            canManage={canManageDataTables}
-            controller={dataTables}
-            fileName={`${projectName} ${dataTables.draft?.name ?? ""}`}
-            selectedElements={snapshot.selectedElements}
-            onSelect={({ assetId, expressId }) =>
-              getViewer()?.selectModelEntity(assetId, expressId)
-            }
-            onShowScene={() => {
-              if (snapshot.selectedElements.length)
-                getViewer()?.frameSelection();
-              dataTables.hide();
-              closePanel();
-            }}
-            onClose={() => openPanel("dataTables", "dataTables")}
-          />
-        ) : null}
-        {dataTables.draft &&
-        !dataTables.shown &&
-        activePanel !== "dataTables" ? (
-          <div className={styles.dataTableReturn}>
-            <Button
-              iconId="fr-icon-table-line"
-              onClick={() => {
-                dataTables.show();
-                closePanel();
-              }}
-              size="small"
-            >
-              {`Revenir au tableau « ${dataTables.draft.name} »`}
-            </Button>
-          </div>
-        ) : null}
 
         <BcfMarkers
           topics={snapshot.phase === "ready" ? markerTopics : []}
@@ -438,43 +351,147 @@ export function ProjectViewer({
           />
         ) : null}
 
-        <SectionInstruction
-          section={snapshot.section}
-          onCancel={() => getViewer()?.cancelSectionPick()}
-        />
+        {/* Screens and cards stay clear of the open panel; the canvas runs under it. */}
+        <div className={styles.overlays}>
+          {floorPlans.plan ? (
+            <div hidden={activePanel !== "floorPlan"}>
+              <FloorPlanView
+                section={snapshot.section}
+                Editor={MeasurementEditor}
+                key={floorPlans.plan.id}
+                title={floorPlans.plan.title}
+                exportTitle={
+                  floorPlans.saved.selected?.name || floorPlans.plan.title
+                }
+                exportContext={{
+                  projectName,
+                  sourceName:
+                    ifcSources.find(
+                      (source) => source.assetId === floorPlans.plan?.assetId,
+                    )?.fileName ?? "Maquette IFC",
+                  storeyName: floorPlans.plan.title,
+                  verticalDatum: snapshot.models.find(
+                    (model) => model.assetId === floorPlans.plan?.assetId,
+                  )?.georeferencing?.verticalDatum,
+                  storeyElevation:
+                    snapshot.models
+                      .find(
+                        (model) => model.assetId === floorPlans.plan?.assetId,
+                      )
+                      ?.catalog?.storeys.find(
+                        (storey) =>
+                          storey.expressId === floorPlans.plan?.storeyId,
+                      )?.elevation ?? null,
+                }}
+                drawing={floorPlans.plan.drawing}
+                savedPlanId={
+                  floorPlans.saved.selected?.assetId ===
+                    floorPlans.plan.assetId &&
+                  floorPlans.saved.selected.storeyId ===
+                    floorPlans.plan.storeyId
+                    ? floorPlans.saved.selected.id
+                    : null
+                }
+                getViewer={getViewer}
+                preset={floorPlans.preset}
+                rules={floorPlans.rules}
+                selectedIds={snapshot.selectedElements
+                  .filter(
+                    (element) => element.assetId === floorPlans.plan?.assetId,
+                  )
+                  .map((element) => element.expressId)}
+                onSelect={(expressId) => {
+                  if (expressId === null)
+                    controllerRef.current?.selectEntity(null);
+                  else if (floorPlans.plan)
+                    controllerRef.current?.selectModelEntity(
+                      floorPlans.plan.assetId,
+                      expressId,
+                    );
+                }}
+                onSection={(start, end) => {
+                  getViewer()?.sectionThroughPoints(start, end);
 
-        <ViewerLoadStatus
-          ifcSources={ifcSources}
-          snapshot={snapshot}
-          accessError={accessError}
-          pointCloudFailures={pointCloudFailures}
-          failedSource={failedSource}
-          retrying={retrying}
-          onRetry={retry}
-        />
+                  openPanel("cutPlane", "cuts");
+                }}
+                onClose={closePanel}
+              />
+            </div>
+          ) : null}
 
-        {/* The table shows its own selection; the card would cover it. */}
-        {dataTableShown ? null : (
-          <ViewerSelection
-            snapshot={snapshot}
-            getViewer={getViewer}
-            modelName={activeIfcSource?.fileName ?? null}
-            canCreateBcf={bcfPermissions.read && bcfPermissions.createTopic}
-            onCreateBcf={(trigger) => {
-              createBcfFromSelection();
-              openPanel("bcf", "annotations", trigger);
-            }}
+          {dataTableShown ? (
+            <DataTableView
+              canManage={canManageDataTables}
+              controller={dataTables}
+              fileName={`${projectName} ${dataTables.draft?.name ?? ""}`}
+              selectedElements={snapshot.selectedElements}
+              onSelect={({ assetId, expressId }) =>
+                getViewer()?.selectModelEntity(assetId, expressId)
+              }
+              onShowScene={() => {
+                if (snapshot.selectedElements.length)
+                  getViewer()?.frameSelection();
+                dataTables.hide();
+                closePanel();
+              }}
+              onClose={() => openPanel("dataTables", "dataTables")}
+            />
+          ) : null}
+          {dataTables.draft &&
+          !dataTables.shown &&
+          activePanel !== "dataTables" ? (
+            <div className={styles.dataTableReturn}>
+              <Button
+                iconId="fr-icon-table-line"
+                onClick={() => {
+                  dataTables.show();
+                  closePanel();
+                }}
+                size="small"
+              >
+                {`Revenir au tableau « ${dataTables.draft.name} »`}
+              </Button>
+            </div>
+          ) : null}
+
+          <SectionInstruction
+            section={snapshot.section}
+            onCancel={() => getViewer()?.cancelSectionPick()}
           />
-        )}
 
-        <ViewerActiveModifiers
-          activePanel={activePanel}
-          onReset={resetModifier}
-          modifiers={activeModifiers}
-          onOpen={(modifier, trigger) =>
-            openPanel(modifier.panel, modifier.group, trigger)
-          }
-        />
+          <ViewerLoadStatus
+            ifcSources={ifcSources}
+            snapshot={snapshot}
+            accessError={accessError}
+            pointCloudFailures={pointCloudFailures}
+            failedSource={failedSource}
+            retrying={retrying}
+            onRetry={retry}
+          />
+
+          {/* The table shows its own selection; the card would cover it. */}
+          {dataTableShown ? null : (
+            <ViewerSelection
+              snapshot={snapshot}
+              getViewer={getViewer}
+              modelName={activeIfcSource?.fileName ?? null}
+              canCreateBcf={bcfPermissions.read && bcfPermissions.createTopic}
+              onCreateBcf={(trigger) => {
+                createBcfFromSelection();
+                openPanel("bcf", "annotations", trigger);
+              }}
+            />
+          )}
+
+          <ViewerActiveModifiers
+            activePanel={activePanel}
+            onReset={resetModifier}
+            modifiers={activeModifiers}
+            onOpen={(modifier, trigger) =>
+              openPanel(modifier.panel, modifier.group, trigger)
+            }
+          />
+        </div>
       </section>
 
       <ViewerToolBar
@@ -565,6 +582,9 @@ export function ProjectViewer({
             onActiveGroupCountChange={setActiveFilterGroupCount}
           />
         </div>
+        {activePanel === "settings" ? (
+          <UserSettingsPanel controls={userSettings} />
+        ) : null}
         <ViewerPanelContent
           panel={activePanel}
           snapshot={snapshot}

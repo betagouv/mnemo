@@ -18,7 +18,7 @@ import type {
   CreateBcfTopicInput,
 } from "@mnemo/contracts/bcf";
 import { indexBcfComponents } from "./bcf-components";
-import { captureBcfSnapshot } from "./bcf-snapshot";
+import { captureBcfSnapshot, filterSnapshot } from "./bcf-snapshot";
 import type { BimLayerVisibility } from "../viewer/bim-layer-visibility";
 import type {
   IfcModelLoader,
@@ -49,6 +49,8 @@ type BcfSceneContext = {
   hiddenIds: ReadonlySet<number>;
   colorOverrides: ReadonlyMap<number, [number, number, number, number]>;
   renderScene: () => void;
+  /** The CSS filter the canvas is displayed with ("none" without one). */
+  snapshotFilter: string;
   bcfObjects: () => BcfSceneComponent[];
   applyVisualPlan: (plan: IfcVisualPlan) => void;
   commitSelection: (ids: number[]) => void;
@@ -150,7 +152,10 @@ export async function captureSceneBcfViewpoint(
       targetDistance: Math.max(camera.getDistance(), 0.001),
     };
   });
-  return { ...state, snapshot };
+  return {
+    ...state,
+    snapshot: await filterSnapshot(snapshot, context.snapshotFilter),
+  };
 }
 
 export function applySceneBcfViewpoint(

@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import {
   viewerToolGroups,
   viewerSecondaryTools,
+  viewerSettingsTool,
   type ViewerPanelId,
   type ViewerToolGroupId,
 } from "../model/viewer-tool-catalog";
@@ -198,6 +199,32 @@ export function ViewerToolBar({
               </Button>
             ))}
           </div>
+        </li>
+        <li className={styles.item}>
+          <Button
+            className={styles.trigger}
+            iconId={viewerSettingsTool.icon}
+            nativeButtonProps={{
+              "aria-label": viewerSettingsTool.label,
+              "data-tool-group": viewerSettingsTool.id,
+              "aria-pressed": activeGroupId === viewerSettingsTool.id,
+              "data-active":
+                activeGroupId === viewerSettingsTool.id || undefined,
+            }}
+            onClick={(event) =>
+              onSelect(
+                viewerSettingsTool.panel,
+                viewerSettingsTool.id,
+                event.currentTarget,
+              )
+            }
+            priority="tertiary no outline"
+            size="small"
+          >
+            <span aria-hidden="true" className={styles.tooltip}>
+              {viewerSettingsTool.label}
+            </span>
+          </Button>
         </li>
         {fullscreen.supported ? (
           <li className={styles.item}>

@@ -53,6 +53,10 @@ export type IfcViewerSnapshot = {
   /** A BCF viewpoint temporarily replaces the filters until it is cleared. */
   bcfViewpointActive: boolean;
   section: IfcSectionSnapshot;
+  /** Why some cut surfaces of the section are left hollow. */
+  sectionCapNotice: string | null;
+  /** How many cut polygons of the section are filled. */
+  sectionCapPolygons: number;
   pointClouds: PointCloudSnapshot[];
   pointCloudOptions: PointCloudOptionsSnapshot;
   north: SceneNorth;

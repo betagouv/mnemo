@@ -53,6 +53,11 @@ export const viewerPanels = {
     icon: "fr-icon-table-2",
     width: "28rem",
   },
+  settings: {
+    title: "Réglages",
+    icon: "fr-icon-settings-5-line",
+    width: "24rem",
+  },
 } as const;
 export type ViewerPanelId = keyof typeof viewerPanels;
 export type ViewerIcon = (typeof viewerPanels)[ViewerPanelId]["icon"];
@@ -114,6 +119,14 @@ export const viewerSecondaryTools = [
     panel: "help",
   },
 ] as const;
+/** The account's own settings, apart from the tools that act on the scene. */
+export const viewerSettingsTool = {
+  id: "settings",
+  label: viewerPanels.settings.title,
+  icon: viewerPanels.settings.icon,
+  panel: "settings",
+} as const;
 export type ViewerToolGroupId =
   | (typeof viewerToolGroups)[number]["id"]
-  | (typeof viewerSecondaryTools)[number]["id"];
+  | (typeof viewerSecondaryTools)[number]["id"]
+  | typeof viewerSettingsTool.id;

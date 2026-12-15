@@ -77,8 +77,8 @@ test("uses contextual panels without empty properties or unavailable tools", asy
     expect(iconMasks.filter((icon) => icon.mask === "none")).toEqual([]);
     const initial = await scene.boundingBox();
     await layers.getByRole("button", { name: "Fermer le panneau" }).click();
-    const expanded = await scene.boundingBox();
-    expect(expanded!.width).toBeGreaterThan(initial!.width);
+    // A panel opens above the scene, which keeps its place and size.
+    expect(await scene.boundingBox()).toEqual(initial);
     const cuts = tools.getByRole("button", { name: "Coupes", exact: true });
     await cuts.focus();
     await cuts.press("Tab");
@@ -124,12 +124,10 @@ test("uses contextual panels without empty properties or unavailable tools", asy
       exact: true,
     });
     const filterBounds = (await filters.boundingBox())!;
-    expect(filterBounds.width).toBe(448);
+    // Measured while the panel slides in: the transform adds rounding noise.
+    expect(filterBounds.width).toBeCloseTo(448, 3);
     expect(filterBounds.width).toBeGreaterThan(standardWidth);
-    expect((await scene.boundingBox())!.x).toBeCloseTo(
-      filterBounds.x + filterBounds.width,
-      0,
-    );
+    expect(await scene.boundingBox()).toEqual(initial);
     await tools.getByRole("button", { name: "Autres outils" }).click();
     await tools
       .getByRole("button", { name: "Informations sur la scène" })
@@ -173,12 +171,13 @@ test("uses contextual panels without empty properties or unavailable tools", asy
       .click();
     const dockedLayers = (await layers.boundingBox())!;
     const pinnedFilterBounds = (await filters.boundingBox())!;
-    expect(pinnedFilterBounds.width).toBe(448);
+    expect(pinnedFilterBounds.width).toBeCloseTo(448, 3);
     expect(pinnedFilterBounds.x).toBeGreaterThan(
       dockedLayers.x + dockedLayers.width,
     );
+    // Only the pinned explorer moves the scene; the tool panel covers it.
     expect((await scene.boundingBox())!.x).toBeCloseTo(
-      pinnedFilterBounds.x + pinnedFilterBounds.width,
+      dockedLayers.x + dockedLayers.width,
       0,
     );
     await cuts.click();

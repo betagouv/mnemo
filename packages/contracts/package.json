@@ -18,7 +18,8 @@
     "./measurements": "./src/measurements.ts",
     "./bim-filters": "./src/bim-filters.ts",
     "./data-tables": "./src/data-tables.ts",
-    "./ifc-stream": "./src/ifc-stream.ts"
+    "./ifc-stream": "./src/ifc-stream.ts",
+    "./user-settings": "./src/user-settings.ts"
   },
   "scripts": {
     "lint": "eslint src",
