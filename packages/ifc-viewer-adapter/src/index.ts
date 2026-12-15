@@ -19,6 +19,7 @@ export {
   type PointCloudPhase,
   type PointCloudSnapshot,
   type ViewerCameraRotation,
+  type ViewerNavigationAnchor,
   type ViewerPresetView,
   type ViewerProjectionMode,
 } from "./viewer/viewer-controller";

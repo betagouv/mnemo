@@ -119,6 +119,7 @@ app -> screens -> widgets -> features -> entities -> shared
 - Create the renderer once when the viewer mounts and dispose it once when it unmounts.
 - React state changes must issue commands to the existing controller and must not recreate or reframe the scene.
 - Initial framing happens only for an explicit load or user action.
+- A canvas gesture holds on to one anchor, found once when it starts: the surface under the cursor, or the ground at the project's zero height (`navigation-anchor.ts`). `SceneInteractions` turns around it, keeps it under the cursor while panning, and sizes each zoom notch by the distance to it. It keeps the camera still until the pick answers.
 - The frame loop keeps a requested frame for later while the GPU still draws two (`GpuFrameBacklog`): a burst of changes must not queue one full frame each.
 - `viewer/large-model-rendering.ts` turns on the renderer's large-model settings once, before any geometry loads: spatial batch chunking, distant level of detail, quantized vertices and a GPU residency budget. `MovementPacing` adapts the frames of a camera movement to the measured frame rate. Pass its options to the interactive loop only; a capture draws every element at full detail.
 - Point clouds must use LOD, octrees, streaming, and a point budget. Never load a large dataset naively into RAM/GPU.

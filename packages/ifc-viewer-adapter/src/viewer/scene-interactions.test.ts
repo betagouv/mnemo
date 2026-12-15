@@ -17,7 +17,7 @@ function createOrbitHarness() {
     resolvePick = resolve;
     rejectPick = reject;
   });
-  const findOrbitCenter = vi.fn(() => pick);
+  const findAnchor = vi.fn(() => pick);
   const onPick = vi.fn();
   const canvas = {
     style: {},
@@ -40,13 +40,13 @@ function createOrbitHarness() {
       requestRender: () => undefined,
     } as unknown as Renderer,
     onPick,
-    findOrbitCenter,
+    findAnchor,
   });
   interactions.attach();
   return {
     camera,
     interactions,
-    findOrbitCenter,
+    findAnchor,
     setOrbitCenter,
     onPick,
     resolvePick,
@@ -73,7 +73,7 @@ describe("SceneInteractions", () => {
         camera,
         dispatch,
         resolvePick,
-        findOrbitCenter,
+        findAnchor,
         onPick,
         interactions,
       } = createOrbitHarness();
@@ -91,7 +91,7 @@ describe("SceneInteractions", () => {
       dispatch("pointermove", { clientX: 130, clientY: 150 });
       dispatch("pointermove", { clientX: 145, clientY: 165 });
       expect(camera.getPosition()).toEqual(start);
-      expect(findOrbitCenter).toHaveBeenCalledExactlyOnceWith(100, 120);
+      expect(findAnchor).toHaveBeenCalledExactlyOnceWith(100, 120);
       resolvePick(pivot);
       await vi.waitFor(() =>
         expect(camera.getPosition().x).toBeCloseTo(reference.getPosition().x),
@@ -106,29 +106,125 @@ describe("SceneInteractions", () => {
   );
 
   it("keeps ordinary clicks and pointer jitter on the selection path", () => {
-    const { dispatch, findOrbitCenter, onPick, interactions } =
-      createOrbitHarness();
+    const { dispatch, findAnchor, onPick, interactions } = createOrbitHarness();
     dispatch("pointerdown");
     dispatch("pointermove", { clientX: 111, clientY: 141 });
     dispatch("pointerup", { clientX: 111, clientY: 141, ctrlKey: true });
-    expect(findOrbitCenter).not.toHaveBeenCalled();
+    expect(findAnchor).not.toHaveBeenCalled();
     expect(onPick).toHaveBeenCalledExactlyOnceWith(101, 121, true);
     interactions.detach();
   });
 
   it.each([{ button: 1 }, { button: 2 }, { shiftKey: true }])(
-    "pans without changing the orbit center for %o",
-    (modifiers) => {
-      const { dispatch, findOrbitCenter, interactions, camera } =
+    "keeps the grabbed point under the cursor while panning for %o",
+    async (modifiers) => {
+      const { dispatch, resolvePick, setOrbitCenter, interactions, camera } =
         createOrbitHarness();
-      const start = { ...camera.getPosition() };
+      camera.setAspect(800 / 600);
+      // Much closer than the camera target, 17 m away.
+      const grabbed = { x: 7, y: 6, z: 9 };
+      const before = camera.projectToScreen(grabbed, 800, 600)!;
+
       dispatch("pointerdown", modifiers);
-      dispatch("pointermove", { clientX: 145 });
-      expect(camera.getPosition()).not.toEqual(start);
-      expect(findOrbitCenter).not.toHaveBeenCalled();
+      dispatch("pointermove", { clientX: 145, clientY: 160 });
+      resolvePick(grabbed);
+      await vi.waitFor(() =>
+        expect(camera.projectToScreen(grabbed, 800, 600)!.x).toBeCloseTo(
+          before.x + 35,
+          1,
+        ),
+      );
+      dispatch("pointermove", { clientX: 160, clientY: 130 });
+
+      const after = camera.projectToScreen(grabbed, 800, 600)!;
+      expect(after.x).toBeCloseTo(before.x + 50, 1);
+      expect(after.y).toBeCloseTo(before.y - 10, 1);
+      expect(setOrbitCenter).not.toHaveBeenCalled();
       interactions.detach();
     },
   );
+
+  it("zooms in by a share of what separates the camera from the point under the cursor", async () => {
+    const { dispatch, resolvePick, findAnchor, interactions, camera } =
+      createOrbitHarness();
+    camera.setAspect(800 / 600);
+    const surface = { x: 7, y: 6, z: 9 };
+    const cursor = camera.projectToScreen(surface, 800, 600)!;
+    const wheel = { clientX: cursor.x + 10, clientY: cursor.y + 20 };
+    const distance = () => {
+      const position = camera.getPosition();
+      return Math.hypot(
+        surface.x - position.x,
+        surface.y - position.y,
+        surface.z - position.z,
+      );
+    };
+    const start = distance();
+
+    dispatch("wheel", { ...wheel, deltaY: -100 });
+    expect(distance()).toBe(start);
+    resolvePick(surface);
+    await vi.waitFor(() => expect(distance()).toBeCloseTo(start * 0.9));
+    dispatch("wheel", { ...wheel, deltaY: -100 });
+    expect(distance()).toBeCloseTo(start * 0.81);
+
+    // The surface stays under the cursor, and one pick serves the gesture.
+    const zoomed = camera.projectToScreen(surface, 800, 600)!;
+    expect(zoomed.x).toBeCloseTo(cursor.x, 1);
+    expect(zoomed.y).toBeCloseTo(cursor.y, 1);
+    expect(findAnchor).toHaveBeenCalledOnce();
+    interactions.detach();
+  });
+
+  it("reports the anchor of a drag from its pick to the release", async () => {
+    const { dispatch, resolvePick, setOrbitCenter, interactions } =
+      createOrbitHarness();
+    const surface = { x: 4, y: 0, z: 3 };
+    dispatch("pointerdown");
+    dispatch("pointermove", { clientX: 145 });
+    expect(interactions.anchor).toBeNull();
+    resolvePick(surface);
+    await vi.waitFor(() => expect(setOrbitCenter).toHaveBeenCalled());
+    expect(interactions.anchor).toEqual(surface);
+    dispatch("pointerup");
+    expect(interactions.anchor).toBeNull();
+    interactions.detach();
+  });
+
+  it("reports the anchor of a wheel zoom until the wheel rests", async () => {
+    const { dispatch, resolvePick, interactions } = createOrbitHarness();
+    const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    const surface = { x: 4, y: 0, z: 3 };
+    dispatch("wheel", { deltaY: -100 });
+    resolvePick(surface);
+    await vi.waitFor(() => expect(interactions.anchor).toEqual(surface));
+    now.mockReturnValue(1_151);
+    expect(interactions.anchor).toBeNull();
+    now.mockRestore();
+    interactions.detach();
+  });
+
+  it("zooms out by a step that follows the distance to the point under the cursor", async () => {
+    const stepTowards = async (surface: Point) => {
+      const { dispatch, resolvePick, interactions, camera } =
+        createOrbitHarness();
+      const start = { ...camera.getPosition() };
+      dispatch("wheel", { deltaY: 100 });
+      resolvePick(surface);
+      await vi.waitFor(() => expect(camera.getPosition()).not.toEqual(start));
+      const position = camera.getPosition();
+      interactions.detach();
+      return Math.hypot(
+        position.x - start.x,
+        position.y - start.y,
+        position.z - start.z,
+      );
+    };
+    // Both on the view axis, a tenth and a half of the way to the target.
+    const near = await stepTowards({ x: 9, y: 7.2, z: 10.8 });
+    const far = await stepTowards({ x: 5, y: 4, z: 6 });
+    expect(far / near).toBeCloseTo(5);
+  });
 
   it("finishes a short drag around the picked point after pointer release", async () => {
     const { dispatch, resolvePick, setOrbitCenter, camera, interactions } =
@@ -199,7 +295,8 @@ describe("SceneInteractions", () => {
       if (result === "miss") resolvePick(null);
       else rejectPick(new Error("Device lost"));
       await vi.waitFor(() => expect(camera.getPosition()).not.toEqual(start));
-      expect(setOrbitCenter).not.toHaveBeenCalled();
+      // Without an anchor the camera turns around its target, not a stale pivot.
+      expect(setOrbitCenter).toHaveBeenCalledExactlyOnceWith(null);
       interactions.detach();
     },
   );
@@ -331,7 +428,7 @@ describe("SceneInteractions", () => {
       removeEventListener: (name: string) => listeners.delete(name),
       setPointerCapture: () => undefined,
       hasPointerCapture: () => false,
-      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      getBoundingClientRect: () => ({ left: 0, top: 0, height: 600 }),
     } as unknown as HTMLCanvasElement;
     const renderer = {
       getCamera: () => camera,

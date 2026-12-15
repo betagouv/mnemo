@@ -1,0 +1,35 @@
+.marker {
+  --marker-size: 0.875rem;
+
+  position: absolute;
+  top: calc(var(--marker-size) / -2);
+  left: calc(var(--marker-size) / -2);
+  width: var(--marker-size);
+  height: var(--marker-size);
+  border: 2px solid var(--border-action-high-blue-france);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      var(--border-action-high-blue-france) 0 1.5px,
+      transparent 2px
+    ),
+    color-mix(in srgb, var(--background-default-grey) 55%, transparent);
+  /* Readable on a light wall and on a dark one. */
+  box-shadow: 0 0 0 1.5px var(--background-default-grey);
+  opacity: 0;
+  pointer-events: none;
+  /* Stays a moment after the gesture: two wheel notches are one zoom. */
+  transition: opacity 0.25s ease-out 0.35s;
+}
+
+.marker[data-visible="true"] {
+  opacity: 1;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker {
+    transition: none;
+  }
+}
