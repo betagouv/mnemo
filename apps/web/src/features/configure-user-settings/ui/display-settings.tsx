@@ -5,19 +5,25 @@ import ToggleSwitch from "@codegouvfr/react-dsfr/ToggleSwitch";
 import type {
   DisplayQuality,
   RenderStyle,
+  SectionCapStyle,
 } from "@mnemo/contracts/user-settings";
 import type { UserSettingsControls } from "../model/use-user-settings";
 
 const renderStyles: { value: RenderStyle; label: string }[] = [
   { value: "color", label: "Couleur" },
   { value: "grayscale", label: "Noir et blanc" },
-  { value: "realistic", label: "Réaliste" },
+  { value: "realistic", label: "Ensoleillé" },
 ];
 
 const displayQualities: { value: DisplayQuality; label: string }[] = [
   { value: "fluid", label: "Fluide" },
   { value: "balanced", label: "Équilibré" },
   { value: "detailed", label: "Détaillé" },
+];
+
+const sectionCapStyles: { value: SectionCapStyle; label: string }[] = [
+  { value: "solid", label: "Plein" },
+  { value: "hatched", label: "Hachuré" },
 ];
 
 export function DisplaySettings({
@@ -39,6 +45,15 @@ export function DisplaySettings({
       onChange: () => change({ ...settings, displayQuality: quality.value }),
     },
   }));
+  const [solid, hatched] = sectionCapStyles.map((style) => ({
+    label: style.label,
+    nativeInputProps: {
+      // Nothing is filled while the cut surfaces are off.
+      disabled: !settings.sectionCaps,
+      checked: settings.sectionCapStyle === style.value,
+      onChange: () => change({ ...settings, sectionCapStyle: style.value }),
+    },
+  }));
   return (
     <div className="grid gap-4">
       <SegmentedControl
@@ -57,11 +72,7 @@ export function DisplaySettings({
         label="Lignes de séparation"
         labelPosition="left"
         showCheckedHint={false}
-        // The black and white style is drawn by its lines.
-        disabled={settings.renderStyle === "grayscale"}
-        checked={
-          settings.separationLines || settings.renderStyle === "grayscale"
-        }
+        checked={settings.separationLines}
         onChange={(separationLines) => change({ ...settings, separationLines })}
       />
       <ToggleSwitch
@@ -81,6 +92,12 @@ export function DisplaySettings({
         showCheckedHint={false}
         checked={settings.sectionCaps}
         onChange={(sectionCaps) => change({ ...settings, sectionCaps })}
+      />
+      <SegmentedControl
+        legend="Style de pochage"
+        name="section-cap-style"
+        small
+        segments={[solid, hatched]}
       />
     </div>
   );

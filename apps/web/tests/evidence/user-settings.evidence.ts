@@ -35,6 +35,7 @@ test("réglages utilisateur", async ({ page, demoProject, evidence }) => {
   await panel.getByRole("button", { name: "Affichage 3D" }).click();
 
   const canvas = page.locator("canvas[data-phase]");
+  const lines = panel.getByText("Lignes de séparation", { exact: true });
   const choose = (style: string) =>
     panel
       .getByRole("group", { name: "Style de rendu" })
@@ -42,17 +43,20 @@ test("réglages utilisateur", async ({ page, demoProject, evidence }) => {
       .click();
   for (const [label, style, name] of [
     ["Noir et blanc", "grayscale", "rendu-noir-et-blanc"],
-    ["Réaliste", "realistic", "rendu-realiste"],
+    ["Ensoleillé", "realistic", "rendu-ensoleille"],
   ] as const) {
     await choose(label);
     await expect(canvas).toHaveAttribute("data-render-style", style);
     await evidence.capture(name);
+    if (style !== "grayscale") continue;
+    await lines.click();
+    await evidence.capture("noir-et-blanc-sans-lignes");
+    await lines.click();
   }
   // Leave the account as it was found: the preference is global.
   await choose("Couleur");
   await expect(canvas).toHaveAttribute("data-render-style", "color");
 
-  const lines = panel.getByText("Lignes de séparation", { exact: true });
   const contact = panel.getByText("Ombrage de contact", { exact: true });
   await lines.click();
   await contact.click();

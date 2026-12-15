@@ -7,6 +7,7 @@ import type {
   ClipBox,
   PickOptions,
   Renderer,
+  SectionCapStyleOptions,
   SectionPlane,
   SectionPlaneAxis,
 } from "@ifc-lite/renderer";
@@ -76,6 +77,7 @@ export class SectionController {
   private pickRevision = 0;
   private pickPending = false;
   private capsShown = true;
+  private capStyle: SectionCapStyleOptions = {};
 
   constructor(
     private readonly renderer: Renderer,
@@ -105,7 +107,9 @@ export class SectionController {
 
   get renderOptions(): { sectionPlane?: SectionPlane; clipBox?: ClipBox } {
     if (this.state.active === "box" && this.state.box) {
-      return { clipBox: { ...this.state.box, enabled: true } };
+      return {
+        clipBox: { ...this.state.box, enabled: true, capStyle: this.capStyle },
+      };
     }
     if (this.state.active !== "plane") return {};
 
@@ -118,6 +122,7 @@ export class SectionController {
         flipped: plane.flipped,
         showCap: true,
         showOutlines: true,
+        capStyle: this.capStyle,
         ...(plane.normal && plane.distance !== null
           ? { normal: plane.normal, distance: plane.distance }
           : {}),
@@ -144,6 +149,12 @@ export class SectionController {
   /** Whether the cut surfaces are filled, or left hollow without any cut computed. */
   setCapsShown(shown: boolean) {
     this.capsShown = shown;
+    this.renderer.requestRender();
+  }
+
+  /** How the filled cut surfaces look, on a plane and on the faces of the box. */
+  setCapStyle(capStyle: SectionCapStyleOptions) {
+    this.capStyle = capStyle;
     this.renderer.requestRender();
   }
 

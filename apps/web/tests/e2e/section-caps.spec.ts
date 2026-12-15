@@ -62,6 +62,20 @@ test("fills the cut surfaces, follows the cut and keeps the switch across a relo
     await saved;
     await expect(settings.getByRole("alert")).toHaveCount(0);
   };
+  const capStyle = (label: string) =>
+    settings.getByRole("radio", { name: label, exact: true });
+  const chooseCapStyle = async (label: string) => {
+    const saved = page.waitForResponse(
+      (response) => response.request().method() === "POST",
+    );
+    await settings
+      .getByRole("group", { name: "Style de pochage" })
+      .getByText(label, { exact: true })
+      .click();
+    await expect(capStyle(label)).toBeChecked();
+    await saved;
+    await expect(settings.getByRole("alert")).toHaveCount(0);
+  };
   const openSections = () =>
     toolBar.getByRole("button", { name: "Coupes", exact: true }).click();
   const top = page.getByLabel("Haut (m)", { exact: true });
@@ -144,6 +158,11 @@ test("fills the cut surfaces, follows the cut and keeps the switch across a relo
     // The switch of the settings empties the cut at once.
     await openSettings();
     await expect(capSwitch).toBeChecked();
+    // The style changes the look of the fill, not the surfaces cut.
+    await expect(capStyle("Plein")).toBeChecked();
+    const filled = await filledSurfaces();
+    await chooseCapStyle("Hachuré");
+    expect(await filledSurfaces()).toBe(filled);
     await switchCaps(false);
     await expect.poll(filledSurfaces, { timeout: 120_000 }).toBe(0);
     // The renderer stays mounted through cuts and setting changes.
@@ -157,9 +176,13 @@ test("fills the cut surfaces, follows the cut and keeps the switch across a relo
     await cutWithBox(2);
     await openSettings();
     await expect(capSwitch).not.toBeChecked();
+    // The style is kept too, and waits for the fill to choose another.
+    await expect(capStyle("Hachuré")).toBeChecked();
+    await expect(capStyle("Hachuré")).toBeDisabled();
     expect(await filledSurfaces()).toBe(0);
     await switchCaps(true);
     await waitForFill();
+    await chooseCapStyle("Plein");
   } catch (error) {
     // Shown even if the cleanup below fails in turn.
     console.error(error);
@@ -170,6 +193,7 @@ test("fills the cut surfaces, follows the cut and keeps the switch across a relo
     await expect(readyCanvas).toBeVisible({ timeout: 120_000 });
     await openSettings();
     if (!(await capSwitch.isChecked())) await switchCaps(true);
+    if (!(await capStyle("Plein").isChecked())) await chooseCapStyle("Plein");
     await gotoHydrated(page, href);
     page.once("dialog", (dialog) => void dialog.accept());
     await page.getByRole("button", { name: "Modifier le dossier" }).click();
