@@ -35,4 +35,12 @@ test("cadrer le visible et réinitialiser la vue", async ({
 
   await toolbar.getByRole("button", { name: "Réinitialiser la vue" }).click();
   await evidence.capture("vue-reinitialisee");
+
+  // A transparent terrain does not count either.
+  await layers.click();
+  while ((await terrain.getAttribute("aria-checked")) !== "mixed")
+    await terrain.click();
+  await layers.click();
+  await cube.getByRole("button", { name: "Tout cadrer" }).click();
+  await evidence.capture("terrain-transparent-cadre");
 });

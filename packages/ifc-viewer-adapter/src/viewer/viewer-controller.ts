@@ -689,7 +689,7 @@ export class IfcViewerController {
     }
   }
 
-  /** Frame what is displayed: hidden and filtered-out elements do not count. */
+  /** Frame what is displayed: hidden, filtered-out and transparent elements do not count. */
   frameVisible() {
     if (this.disposed) return;
     const camera = this.renderer.getCamera();
@@ -704,14 +704,17 @@ export class IfcViewerController {
   }
 
   /**
-   * The box of the displayed IFC elements, or null when none is hidden: the
-   * scene bounds then cover them, point clouds included.
+   * The box of the IFC elements drawn opaque, or null when none is hidden or
+   * transparent: the scene bounds then cover them, point clouds included.
    */
   private visibleElementBounds() {
     const hiddenIds = this.hiddenIds;
     const layerHiddenIds = this.layerVisibility.hiddenIds;
     const isolatedIds = this.isolatedIds;
-    if (!hiddenIds.size && !layerHiddenIds.size && !isolatedIds) return null;
+    const opaqueIds = this.opaqueIds();
+    const everythingOpaque =
+      !hiddenIds.size && !layerHiddenIds.size && !isolatedIds && !opaqueIds;
+    if (everythingOpaque) return null;
     const scene = this.renderer.getScene();
     const min = { x: Infinity, y: Infinity, z: Infinity };
     const max = { x: -Infinity, y: -Infinity, z: -Infinity };
@@ -720,6 +723,7 @@ export class IfcViewerController {
       for (const id of model.meshIds) {
         if (hiddenIds.has(id) || layerHiddenIds.has(id)) continue;
         if (isolatedIds && !isolatedIds.has(id)) continue;
+        if (opaqueIds && !opaqueIds.has(id)) continue;
         const bounds = entityBounds(scene, id);
         if (!bounds) continue;
         found = true;

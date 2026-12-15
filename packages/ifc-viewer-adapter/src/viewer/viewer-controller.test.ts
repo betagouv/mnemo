@@ -1201,6 +1201,52 @@ describe("IfcViewerController", () => {
     controller.dispose();
   });
 
+  it.each([
+    {
+      case: "a filter that keeps its context",
+      fadeSecondModel: (controller: IfcViewerController) =>
+        controller.applyVisualPlan({
+          focusIds: [42],
+          showContext: true,
+          label: "42 en contexte",
+        }),
+    },
+    {
+      case: "a transparent layer",
+      fadeSecondModel: (controller: IfcViewerController) =>
+        controller.setLayerVisibility("model-b", { kind: "model" }, "opacity"),
+    },
+  ])(
+    "leaves out the elements made transparent by $case",
+    async ({ fadeSecondModel }) => {
+      const { controller, calls, setEntityBounds, setPickedBounds } =
+        createHarness();
+      // The first model's element is 42; the second model's gets the default box.
+      setEntityBounds(42, {
+        min: { x: 1, y: 2, z: 3 },
+        max: { x: 4, y: 5, z: 6 },
+      });
+      setPickedBounds({
+        min: { x: 50, y: 50, z: 50 },
+        max: { x: 60, y: 60, z: 60 },
+      });
+      for (const assetId of ["model-a", "model-b"]) {
+        await controller.loadIfc({
+          assetId,
+          fileName: `${assetId}.ifc`,
+          downloadUrl: `http://storage.local/${assetId}.ifc`,
+        });
+      }
+      fadeSecondModel(controller);
+      controller.frameVisible();
+      expect(calls.frames.at(-1)).toEqual({
+        min: { x: 1, y: 2, z: 3 },
+        max: { x: 4, y: 5, z: 6 },
+      });
+      controller.dispose();
+    },
+  );
+
   it("frames the scene bounds when every element is hidden", async () => {
     const { controller, calls, setCameraBounds } = createHarness();
     const bounds = {
