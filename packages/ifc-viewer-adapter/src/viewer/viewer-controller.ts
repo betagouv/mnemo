@@ -64,6 +64,7 @@ import {
   opaqueElementIds,
   renderStyleFilter,
   renderStyleOptions,
+  sectionCapStyleOptions,
   whiteElement,
 } from "./render-style";
 import { entityBounds } from "./entity-bounds";
@@ -698,6 +699,7 @@ export class IfcViewerController {
     this.renderStyleOptions = renderStyleOptions(settings);
     this.canvas.style.filter = renderStyleFilter(settings.renderStyle);
     this.sections.setCapsShown(settings.sectionCaps);
+    this.sections.setCapStyle(sectionCapStyleOptions(settings.sectionCapStyle));
     // The explorer lists its classes from the controller: tell it they changed.
     if (this.hiddenClasses.apply(settings)) this.updateSnapshot({});
     // Also asks for the frame that shows the other settings.

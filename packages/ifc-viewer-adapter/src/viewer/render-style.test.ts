@@ -4,6 +4,7 @@ import {
   opaqueElementIds,
   renderStyleFilter,
   renderStyleOptions,
+  sectionCapStyleOptions,
 } from "./render-style";
 
 const plain = {
@@ -36,7 +37,7 @@ describe("render style", () => {
     });
   });
 
-  it("draws the black and white style by full-strength lines, whatever the lines setting", () => {
+  it("lights the black and white style like the colour one, without lines when they are off", () => {
     const { environment, sunShadows, visualEnhancement } = renderStyleOptions({
       ...plain,
       renderStyle: "grayscale",
@@ -45,10 +46,10 @@ describe("render style", () => {
     expect(environment).toEqual({});
     expect(sunShadows).toEqual({ enabled: false });
     expect(visualEnhancement.separationLines).toEqual({
-      enabled: true,
-      quality: "high",
-      intensity: 1,
-      radius: 2,
+      enabled: false,
+      quality: "low",
+      intensity: 0.5,
+      radius: 1,
     });
   });
 
@@ -82,6 +83,17 @@ describe("render style", () => {
     expect(renderStyleFilter("grayscale")).toBe("grayscale(1)");
     expect(renderStyleFilter("color")).toBe("none");
     expect(renderStyleFilter("realistic")).toBe("none");
+  });
+
+  it("fills the solid cut surfaces with one dark tone, without a pattern", () => {
+    expect(sectionCapStyleOptions("solid")).toEqual({
+      pattern: "solid",
+      fillColor: [0.2, 0.2, 0.22, 1],
+    });
+  });
+
+  it("leaves the hatched cut surfaces to the renderer's own hatch", () => {
+    expect(sectionCapStyleOptions("hatched")).toEqual({});
   });
 
   it("draws fewer pixels as the quality goes down", () => {

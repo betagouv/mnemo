@@ -41,6 +41,21 @@ describe("user settings", () => {
     ).toBe(false);
   });
 
+  it("fills the cut surfaces with a flat tone unless a stored document asks for the hatch", () => {
+    expect(storedUserSettingsSchema.parse({}).sectionCapStyle).toBe("solid");
+    expect(
+      storedUserSettingsSchema.parse({ sectionCapStyle: "hatched" })
+        .sectionCapStyle,
+    ).toBe("hatched");
+  });
+
+  it("reads a cut surface style it no longer knows as the flat tone", () => {
+    expect(
+      storedUserSettingsSchema.parse({ sectionCapStyle: "brick" })
+        .sectionCapStyle,
+    ).toBe("solid");
+  });
+
   it("hides the openings and shows the rooms unless a stored document says otherwise", () => {
     expect(storedUserSettingsSchema.parse({})).toMatchObject({
       hideOpenings: true,

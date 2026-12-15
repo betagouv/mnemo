@@ -148,6 +148,7 @@ describe("SectionController", () => {
       min: [0.8, 1.6, 2.4],
       max: [9.2, 18.4, 27.6],
       enabled: true,
+      capStyle: {},
     });
     controller.moveBoxFace(0, "min", 4);
     expect(controller.renderOptions.clipBox?.min[0]).toBe(4);
@@ -268,6 +269,19 @@ describe("section cut surfaces", () => {
     expect(requestRender).toHaveBeenCalledOnce();
     controller.setCapsShown(true);
     expect(controller.cutPlanes).toHaveLength(1);
+  });
+
+  it("hands the cut surface style to the plane and to the box", () => {
+    const { controller, requestRender } = createHarness();
+    const capStyle = { pattern: "solid" } as const;
+    controller.setAxis("front");
+    requestRender.mockClear();
+
+    controller.setCapStyle(capStyle);
+    expect(requestRender).toHaveBeenCalledOnce();
+    expect(controller.renderOptions.sectionPlane?.capStyle).toBe(capStyle);
+    controller.showBox();
+    expect(controller.renderOptions.clipBox?.capStyle).toBe(capStyle);
   });
 
   it("cuts along the plane the renderer clips with, anchored on it", () => {

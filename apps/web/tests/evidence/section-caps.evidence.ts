@@ -58,13 +58,19 @@ test("surfaces coupées", async ({ page, demoProject, evidence }) => {
   // Push the plane from the picked face into the house.
   for (let step = 0; step < 12; step += 1) await planeArrow.press("ArrowDown");
   await sceneSettled(page);
-  await evidence.capture("plan-de-coupe");
+  await evidence.capture("plan-de-coupe", { themes: ["light", "dark"] });
 
   await toolBar.getByRole("button", { name: "Réglages" }).click();
   const panel = page.getByRole("complementary", { name: "Réglages" });
   const capSwitch = panel.getByText("Pochage des coupes", { exact: true });
   await expect(capSwitch).toBeVisible();
   await evidence.capture("reglage-pochage", { themes: ["light", "dark"] });
+
+  const capStyle = panel.getByRole("group", { name: "Style de pochage" });
+  await capStyle.getByText("Hachuré", { exact: true }).click();
+  await sceneSettled(page);
+  await evidence.capture("pochage-hachure", { themes: ["light", "dark"] });
+  await capStyle.getByText("Plein", { exact: true }).click();
 
   await capSwitch.click();
   await sceneSettled(page);

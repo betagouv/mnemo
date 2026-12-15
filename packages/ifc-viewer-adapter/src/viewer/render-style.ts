@@ -1,7 +1,12 @@
-import type { Renderer, RenderOptions } from "@ifc-lite/renderer";
+import type {
+  Renderer,
+  RenderOptions,
+  SectionCapStyleOptions,
+} from "@ifc-lite/renderer";
 import type {
   DisplayQuality,
   RenderStyle,
+  SectionCapStyle,
   UserSettings,
 } from "@mnemo/contracts/user-settings";
 
@@ -22,14 +27,6 @@ export const whiteElement: ElementColor = [1, 1, 1, 1];
 
 /** The renderer's own separation lines: thin and half strength. */
 const thinLines = { quality: "low", intensity: 0.5, radius: 1 } as const;
-
-/** The black and white style draws the elements by their edges: full strength, two pixels apart. */
-const inkLines = {
-  enabled: true,
-  quality: "high",
-  intensity: 1,
-  radius: 2,
-} as const;
 
 /** The renderer's default rig: flat studio light on the background colour. */
 const studioLight: LightingOptions = {
@@ -58,6 +55,15 @@ const daylight: LightingOptions = {
   sunShadows: { enabled: true, sunAngleDeg: 2 },
 };
 
+/**
+ * The fill of each cut surface style. The renderer completes a style with its
+ * own defaults, a diagonal ink hatch on paper: the hatched style is that one.
+ */
+const sectionCapStyles: Record<SectionCapStyle, SectionCapStyleOptions> = {
+  solid: { pattern: "solid", fillColor: [0.2, 0.2, 0.22, 1] },
+  hatched: {},
+};
+
 /** Device pixels drawn per CSS pixel, at most: the screen's own ratio caps it too. */
 const maxPixelRatios: Record<DisplayQuality, number> = {
   fluid: 0.75,
@@ -66,8 +72,8 @@ const maxPixelRatios: Record<DisplayQuality, number> = {
 };
 
 /**
- * Black and white shows white elements drawn by their edges; the canvas filter
- * desaturates what keeps its colour (glazing, filter colours).
+ * Black and white shows white elements; the canvas filter desaturates what
+ * keeps its colour (glazing, filter colours).
  * The renderer keeps the last value of an omitted option, so every effect is
  * named, on or off.
  */
@@ -81,10 +87,7 @@ export function renderStyleOptions(
       contactShading: {
         quality: contactShadingQuality(settings),
       },
-      separationLines:
-        settings.renderStyle === "grayscale"
-          ? inkLines
-          : { enabled: settings.separationLines, ...thinLines },
+      separationLines: { enabled: settings.separationLines, ...thinLines },
     },
   };
 }
@@ -112,6 +115,10 @@ export function opaqueElementIds(scene: Scene, elementIds: Iterable<number>) {
 /** The CSS filter that shows the canvas, and its captures, in this style. */
 export function renderStyleFilter(style: RenderStyle) {
   return style === "grayscale" ? "grayscale(1)" : "none";
+}
+
+export function sectionCapStyleOptions(style: SectionCapStyle) {
+  return sectionCapStyles[style];
 }
 
 export function maxPixelRatio(quality: DisplayQuality) {

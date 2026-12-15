@@ -1,12 +1,16 @@
 import { z } from "zod";
 
-/** How the 3D scene is drawn: authored colours, white elements with dark edges (`grayscale`), or lit with sky and shadows. */
+/** How the 3D scene is drawn: authored colours, white elements (`grayscale`), or lit with sky and shadows. */
 export const renderStyleSchema = z.enum(["color", "grayscale", "realistic"]);
 export type RenderStyle = z.infer<typeof renderStyleSchema>;
 
 /** The sharpness of the 3D render, traded against the work of the graphics card. */
 export const displayQualitySchema = z.enum(["fluid", "balanced", "detailed"]);
 export type DisplayQuality = z.infer<typeof displayQualitySchema>;
+
+/** What fills the surfaces cut by a section: one flat tone, or the renderer's diagonal hatch. */
+export const sectionCapStyleSchema = z.enum(["solid", "hatched"]);
+export type SectionCapStyle = z.infer<typeof sectionCapStyleSchema>;
 
 export const userSettingsSchema = z.object({
   renderStyle: renderStyleSchema,
@@ -15,8 +19,9 @@ export const userSettingsSchema = z.object({
   separationLines: z.boolean(),
   /** Darkened corners and contact areas; the realistic style always has it. */
   contactShading: z.boolean(),
-  /** Hatched fill of the surfaces cut by a section plane or box. */
+  /** Fill of the surfaces cut by a section plane or box. */
   sectionCaps: z.boolean(),
+  sectionCapStyle: sectionCapStyleSchema,
   /** Leaves the voids cut in walls and slabs (IfcOpeningElement) out of the scene and of the explorer. */
   hideOpenings: z.boolean(),
   /** Leaves the rooms (IfcSpace) out of the scene and of the explorer. */
@@ -31,6 +36,7 @@ export const defaultUserSettings: UserSettings = {
   separationLines: true,
   contactShading: false,
   sectionCaps: true,
+  sectionCapStyle: "solid",
   hideOpenings: true,
   hideSpaces: false,
 };
@@ -44,6 +50,9 @@ export const storedUserSettingsSchema = z.object({
   separationLines: z.boolean().catch(defaultUserSettings.separationLines),
   contactShading: z.boolean().catch(defaultUserSettings.contactShading),
   sectionCaps: z.boolean().catch(defaultUserSettings.sectionCaps),
+  sectionCapStyle: sectionCapStyleSchema.catch(
+    defaultUserSettings.sectionCapStyle,
+  ),
   hideOpenings: z.boolean().catch(defaultUserSettings.hideOpenings),
   hideSpaces: z.boolean().catch(defaultUserSettings.hideSpaces),
 });
