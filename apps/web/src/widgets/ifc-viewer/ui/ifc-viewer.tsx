@@ -215,7 +215,7 @@ export function ProjectViewer({
         }) ?? 0) > 0,
     );
   const activeModifiers = getActiveViewerModifiers(snapshot, visibilityChanged);
-  const resetModifier = useViewerReset(
+  const { resetModifier, resetView } = useViewerReset(
     getViewer,
     hiddenPointCloudIds,
     showPointCloud,
@@ -487,6 +487,7 @@ export function ProjectViewer({
         history={snapshot.history}
         onUndo={() => getViewer()?.undoDisplay()}
         onRedo={() => getViewer()?.redoDisplay()}
+        onResetView={resetView}
         onSelect={togglePanel}
         rootRef={toolBarRef}
       />

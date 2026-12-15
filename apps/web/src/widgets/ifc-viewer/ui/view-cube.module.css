@@ -51,7 +51,8 @@
   white-space: nowrap;
 }
 
-.projectionControl svg {
+.projectionControl svg,
+.fit svg {
   width: 1rem;
   height: 1rem;
   flex: none;
@@ -195,7 +196,21 @@
   transform: rotateY(-90deg) translateZ(2rem);
 }
 
-.container .fit {
-  align-self: stretch;
-  justify-content: center;
+.controls {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+
+.controls .fit:global(.fr-btn) {
+  display: grid;
+  width: 2rem;
+  min-height: 0;
+  padding: 0;
+  place-items: center;
+  background: var(--background-default-grey);
+}
+
+.controls .fit:global(.fr-btn):hover {
+  background: var(--background-default-grey-hover);
 }

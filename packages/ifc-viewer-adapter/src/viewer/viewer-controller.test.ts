@@ -709,6 +709,12 @@ function createHarness({
     setExternalProjectionMode(mode: "perspective" | "orthographic") {
       projection = mode;
     },
+    cameraUp: {
+      get: () => cameraUp,
+      set(up: typeof cameraUp) {
+        cameraUp = up;
+      },
+    },
     getCameraPose() {
       return {
         position: { ...cameraPosition },
@@ -1139,16 +1145,77 @@ describe("IfcViewerController", () => {
     controller.dispose();
   });
 
-  it("resets the camera to the scene bounds and clears the orbit pivot", () => {
+  it("fits the whole scene upright after a view that changed the up vector", async () => {
+    const { controller, calls, cameraUp } = createHarness();
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "a.ifc",
+      downloadUrl: "http://storage.local/a.ifc",
+    });
+    cameraUp.set({ x: 0, y: 0, z: -1 });
+    controller.fitToView();
+    expect(cameraUp.get()).toEqual({ x: 0, y: 1, z: 0 });
+    expect(calls.fitToView).toBe(1);
+    controller.dispose();
+  });
+
+  it("frames the scene bounds and clears the orbit pivot when nothing is hidden", () => {
     const { controller, calls, setCameraBounds } = createHarness();
     const bounds = {
       min: { x: -32, y: 0, z: -7 },
       max: { x: 30, y: 22, z: 8 },
     };
     setCameraBounds(bounds);
-    controller.resetView();
+    controller.frameVisible();
     expect(calls.frames).toEqual([bounds]);
     expect(calls.orbitCenter).toBeNull();
+    controller.dispose();
+  });
+
+  it("frames only the elements that a filter leaves displayed", async () => {
+    const { controller, calls, setCameraBounds, setEntityBounds } =
+      createHarness();
+    setCameraBounds({
+      min: { x: -100, y: -100, z: -100 },
+      max: { x: 100, y: 100, z: 100 },
+    });
+    setEntityBounds(42, {
+      min: { x: 1, y: 2, z: 3 },
+      max: { x: 4, y: 5, z: 6 },
+    });
+    setEntityBounds(84, {
+      min: { x: 50, y: 50, z: 50 },
+      max: { x: 60, y: 60, z: 60 },
+    });
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "a.ifc",
+      downloadUrl: "http://storage.local/a.ifc",
+    });
+    controller.applyVisualPlan({ hiddenIds: [84], label: "Sans 84" });
+    controller.frameVisible();
+    expect(calls.frames.at(-1)).toEqual({
+      min: { x: 1, y: 2, z: 3 },
+      max: { x: 4, y: 5, z: 6 },
+    });
+    controller.dispose();
+  });
+
+  it("frames the scene bounds when every element is hidden", async () => {
+    const { controller, calls, setCameraBounds } = createHarness();
+    const bounds = {
+      min: { x: -32, y: 0, z: -7 },
+      max: { x: 30, y: 22, z: 8 },
+    };
+    setCameraBounds(bounds);
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "a.ifc",
+      downloadUrl: "http://storage.local/a.ifc",
+    });
+    controller.setLayerVisibility("model-a", { kind: "model" }, "hide");
+    controller.frameVisible();
+    expect(calls.frames.at(-1)).toEqual(bounds);
     controller.dispose();
   });
 

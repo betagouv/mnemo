@@ -61,6 +61,15 @@ function ProjectionIcon({ mode }: { mode: ViewerProjectionMode }) {
     </svg>
   );
 }
+/** Frame corners around the scene, in the style of the projection icons. */
+function FrameIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M9 9h6v6H9z" />
+    </svg>
+  );
+}
+
 /** Camera readout stays outside React state so orbiting never rerenders the viewer. */
 export function ViewCube({
   getViewer,
@@ -217,50 +226,56 @@ export function ViewCube({
           ))}
         </div>
       </div>
-      <SegmentedControl
-        className={styles.projectionControl}
-        hideLegend
-        legend="Type de projection"
-        segments={[
-          {
-            label: (
-              <>
-                <ProjectionIcon mode="orthographic" />
-                <span>Ortho</span>
-              </>
-            ),
-            nativeInputProps: {
-              "aria-label": "Projection orthographique",
-              checked: projectionMode === "orthographic",
-              onChange: () => getViewer()?.setProjectionMode("orthographic"),
-              value: "orthographic",
+      <div className={styles.controls}>
+        <SegmentedControl
+          className={styles.projectionControl}
+          hideLegend
+          legend="Type de projection"
+          segments={[
+            {
+              label: (
+                <>
+                  <ProjectionIcon mode="orthographic" />
+                  <span>Ortho</span>
+                </>
+              ),
+              nativeInputProps: {
+                "aria-label": "Projection orthographique",
+                checked: projectionMode === "orthographic",
+                onChange: () => getViewer()?.setProjectionMode("orthographic"),
+                value: "orthographic",
+              },
             },
-          },
-          {
-            label: (
-              <>
-                <ProjectionIcon mode="perspective" />
-                <span>Persp.</span>
-              </>
-            ),
-            nativeInputProps: {
-              "aria-label": "Projection perspective",
-              checked: projectionMode === "perspective",
-              onChange: () => getViewer()?.setProjectionMode("perspective"),
-              value: "perspective",
+            {
+              label: (
+                <>
+                  <ProjectionIcon mode="perspective" />
+                  <span>Persp.</span>
+                </>
+              ),
+              nativeInputProps: {
+                "aria-label": "Projection perspective",
+                checked: projectionMode === "perspective",
+                onChange: () => getViewer()?.setProjectionMode("perspective"),
+                value: "perspective",
+              },
             },
-          },
-        ]}
-        small
-      />
-      <Button
-        iconId="fr-icon-focus-3-line"
-        size="small"
-        className={styles.fit}
-        onClick={() => getViewer()?.resetView()}
-      >
-        Réinitialiser la vue
-      </Button>
+          ]}
+          small
+        />
+        <Button
+          className={styles.fit}
+          nativeButtonProps={{
+            "aria-label": "Tout cadrer",
+            title: "Tout cadrer : cadrer ce qui est affiché",
+          }}
+          onClick={() => getViewer()?.frameVisible()}
+          priority="tertiary"
+          size="small"
+        >
+          <FrameIcon />
+        </Button>
+      </div>
     </nav>
   );
 }
