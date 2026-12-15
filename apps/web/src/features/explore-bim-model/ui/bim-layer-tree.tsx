@@ -150,7 +150,6 @@ export function BimLayerTree({
                   {storeys.map((storey) => (
                     <StoreyTree
                       assetId={source.assetId}
-                      count={storey.elementCount}
                       getViewer={getViewer}
                       key={storey.expressId}
                       name={storey.name}
@@ -171,7 +170,6 @@ export function BimLayerTree({
                   {model.catalog?.unassignedCount ? (
                     <StoreyTree
                       assetId={source.assetId}
-                      count={model.catalog.unassignedCount}
                       getViewer={getViewer}
                       name="Éléments sans niveau"
                       storeyId={null}

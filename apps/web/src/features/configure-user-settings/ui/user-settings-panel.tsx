@@ -4,6 +4,7 @@ import Accordion from "@codegouvfr/react-dsfr/Accordion";
 import Alert from "@codegouvfr/react-dsfr/Alert";
 import type { UserSettingsControls } from "../model/use-user-settings";
 import { DisplaySettings } from "./display-settings";
+import { HiddenElementSettings } from "./hidden-element-settings";
 
 /** One accordion per family of settings. */
 export function UserSettingsPanel({
@@ -28,6 +29,9 @@ export function UserSettingsPanel({
       <div className="fr-accordions-group">
         <Accordion label="Affichage 3D" defaultExpanded>
           <DisplaySettings controls={controls} />
+        </Accordion>
+        <Accordion label="Éléments masqués">
+          <HiddenElementSettings controls={controls} />
         </Accordion>
       </div>
     </div>
