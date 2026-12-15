@@ -13,7 +13,6 @@ import { ClassTree } from "./class-tree";
 export function StoreyTree({
   assetId,
   name,
-  count,
   storeyId,
   getViewer,
   selection,
@@ -21,7 +20,6 @@ export function StoreyTree({
 }: {
   assetId: string;
   name: string;
-  count: number;
   storeyId: number | null;
   getViewer: () => BimViewer | null;
   selection: IfcElementSummary | null;
@@ -35,9 +33,11 @@ export function StoreyTree({
       : { kind: "storey", expressId: storeyId };
   const mode = viewer?.getLayerVisibility(assetId, target) ?? "show";
   const exceptions = viewer?.getLayerExceptionCount(assetId, target) ?? 0;
-  const classes = expanded
-    ? (viewer?.getBimClasses(assetId, storeyId) ?? [])
-    : [];
+  // Without the classes the account's settings hide.
+  const classes = viewer?.getBimClasses(assetId, storeyId) ?? [];
+  const count = classes.reduce((sum, entry) => sum + entry.elementCount, 0);
+  // Elements outside any storey are often openings only.
+  if (storeyId === null && count === 0) return null;
 
   return (
     <div

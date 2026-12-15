@@ -24,6 +24,16 @@ test("réglages utilisateur", async ({ page, demoProject, evidence }) => {
     themes: ["light", "dark"],
   });
 
+  // One family is unfolded at a time.
+  await panel.getByRole("button", { name: "Éléments masqués" }).click();
+  await expect(
+    panel.getByRole("checkbox", { name: "Masquer les ouvertures" }),
+  ).toBeVisible();
+  await evidence.capture("reglages-elements-masques", {
+    themes: ["light", "dark"],
+  });
+  await panel.getByRole("button", { name: "Affichage 3D" }).click();
+
   const canvas = page.locator("canvas[data-phase]");
   const choose = (style: string) =>
     panel

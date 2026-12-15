@@ -40,4 +40,14 @@ describe("user settings", () => {
       storedUserSettingsSchema.parse({ sectionCaps: false }).sectionCaps,
     ).toBe(false);
   });
+
+  it("hides the openings and shows the rooms unless a stored document says otherwise", () => {
+    expect(storedUserSettingsSchema.parse({})).toMatchObject({
+      hideOpenings: true,
+      hideSpaces: false,
+    });
+    expect(
+      storedUserSettingsSchema.parse({ hideOpenings: false, hideSpaces: true }),
+    ).toMatchObject({ hideOpenings: false, hideSpaces: true });
+  });
 });

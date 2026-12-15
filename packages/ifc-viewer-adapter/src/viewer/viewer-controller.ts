@@ -55,6 +55,7 @@ import {
   restoreEvictedBatches,
 } from "./large-model-rendering";
 import { GpuFrameBacklog } from "./gpu-frame-backlog";
+import { HiddenIfcClasses } from "./hidden-ifc-classes";
 import { startRenderer } from "./renderer-start";
 import { SceneInteractions } from "./scene-interactions";
 import {
@@ -191,6 +192,7 @@ export class IfcViewerController {
   private selectionGeneration = 0;
   private hiddenIds = new Set<number>();
   private readonly layerVisibility: BimLayerVisibility;
+  private readonly hiddenClasses: HiddenIfcClasses;
   private isolatedIds: Set<number> | null = null;
   private ghostExceptIds: Set<number> | null = null;
   private colorOverrides = new Map<number, [number, number, number, number]>();
@@ -239,11 +241,14 @@ export class IfcViewerController {
         this.syncColorOverrides();
         this.sectionCaps.geometryChanged();
         this.layerVisibility.rebuild();
+        this.hiddenClasses.rebuild();
         // The first model fixes the scene origin, and may define the frame.
         void this.pointCloudLayers.refreshPlacements();
       },
     });
     this.layerVisibility = new BimLayerVisibility(this.models, this.federation);
+    this.hiddenClasses = new HiddenIfcClasses(this.models, this.federation);
+    this.hiddenClasses.apply(this.userSettings);
     this.pointCloudLayers = new PointCloudLayers({
       renderer: this.renderer,
       canvas,
@@ -264,10 +269,7 @@ export class IfcViewerController {
       this.renderer,
       (section) => this.updateSnapshot({ section }),
       () => ({
-        hiddenIds: new Set([
-          ...this.hiddenIds,
-          ...this.layerVisibility.hiddenIds,
-        ]),
+        hiddenIds: this.allHiddenIds(),
         isolatedIds: this.isolatedIds,
       }),
     );
@@ -362,10 +364,7 @@ export class IfcViewerController {
   pickMeasurementPoint(x: number, y: number, magnetic: boolean) {
     if (this.disposed || this.snapshot.phase !== "ready") return null;
     return this.measurementPicking.pick(x, y, magnetic, {
-      hiddenIds: new Set([
-        ...this.hiddenIds,
-        ...this.layerVisibility.hiddenIds,
-      ]),
+      hiddenIds: this.allHiddenIds(),
       isolatedIds: this.isolatedIds,
     });
   }
@@ -574,7 +573,11 @@ export class IfcViewerController {
   }
 
   getBimClasses(assetId: string, storeyId: number | null) {
-    return this.models.get(assetId)?.bimIndex.classesForStorey(storeyId) ?? [];
+    const classes =
+      this.models.get(assetId)?.bimIndex.classesForStorey(storeyId) ?? [];
+    return classes.filter(
+      ({ ifcClass }) => !this.hiddenClasses.hides(ifcClass),
+    );
   }
 
   getLayerVisibility(assetId: string, target: BimLayerTarget): LayerVisibility {
@@ -675,6 +678,8 @@ export class IfcViewerController {
     this.renderStyleOptions = renderStyleOptions(settings);
     this.canvas.style.filter = renderStyleFilter(settings.renderStyle);
     this.sections.setCapsShown(settings.sectionCaps);
+    // The explorer lists its classes from the controller: tell it they changed.
+    if (this.hiddenClasses.apply(settings)) this.updateSnapshot({});
     // Also asks for the frame that shows the other settings.
     this.renderer.setMaxPixelRatio(maxPixelRatio(settings.displayQuality));
   }
@@ -829,10 +834,7 @@ export class IfcViewerController {
       renderer: this.renderer,
       canvas: this.canvas,
       mode,
-      hiddenIds: new Set([
-        ...this.hiddenIds,
-        ...this.layerVisibility.hiddenIds,
-      ]),
+      hiddenIds: this.allHiddenIds(),
       isolatedIds: this.isolatedIds,
       isCurrent: () =>
         !this.disposed && generation === this.projectionSwitchGeneration,
@@ -1402,7 +1404,15 @@ export class IfcViewerController {
   }
 
   private hiddenIdSources() {
-    return [this.hiddenIds, this.layerVisibility.hiddenIds] as const;
+    return [
+      this.hiddenIds,
+      this.layerVisibility.hiddenIds,
+      this.hiddenClasses.hiddenIds,
+    ] as const;
+  }
+
+  private allHiddenIds() {
+    return new Set(this.hiddenIdSources().flatMap((ids) => [...ids]));
   }
 
   private syncSectionCaps(hiddenIds: ReadonlySet<number>) {
@@ -1438,10 +1448,7 @@ export class IfcViewerController {
     if (this.measurementPickHandler || this.sections.isPicking) return null;
     const generation = this.modelLoader.generation;
     const hit = await this.renderer.pick(x, y, {
-      hiddenIds: new Set([
-        ...this.hiddenIds,
-        ...this.layerVisibility.hiddenIds,
-      ]),
+      hiddenIds: this.allHiddenIds(),
       isolatedIds: this.isolatedIds,
     });
     if (!hit || !this.modelLoader.isCurrentLoad(generation)) return null;
@@ -1471,10 +1478,7 @@ export class IfcViewerController {
     const generation = this.modelLoader.generation;
     void this.renderer
       .pick(x, y, {
-        hiddenIds: new Set([
-          ...this.hiddenIds,
-          ...this.layerVisibility.hiddenIds,
-        ]),
+        hiddenIds: this.allHiddenIds(),
         // Ghosted context stays visible but cannot be picked.
         isolatedIds: this.isolatedIds ?? this.opaqueIds(),
       })

@@ -17,6 +17,10 @@ export const userSettingsSchema = z.object({
   contactShading: z.boolean(),
   /** Hatched fill of the surfaces cut by a section plane or box. */
   sectionCaps: z.boolean(),
+  /** Leaves the voids cut in walls and slabs (IfcOpeningElement) out of the scene and of the explorer. */
+  hideOpenings: z.boolean(),
+  /** Leaves the rooms (IfcSpace) out of the scene and of the explorer. */
+  hideSpaces: z.boolean(),
 });
 export type UserSettings = z.infer<typeof userSettingsSchema>;
 
@@ -27,6 +31,8 @@ export const defaultUserSettings: UserSettings = {
   separationLines: true,
   contactShading: false,
   sectionCaps: true,
+  hideOpenings: true,
+  hideSpaces: false,
 };
 
 /** Reads a stored document: a setting that is absent or no longer known takes its default. */
@@ -38,4 +44,6 @@ export const storedUserSettingsSchema = z.object({
   separationLines: z.boolean().catch(defaultUserSettings.separationLines),
   contactShading: z.boolean().catch(defaultUserSettings.contactShading),
   sectionCaps: z.boolean().catch(defaultUserSettings.sectionCaps),
+  hideOpenings: z.boolean().catch(defaultUserSettings.hideOpenings),
+  hideSpaces: z.boolean().catch(defaultUserSettings.hideSpaces),
 });
