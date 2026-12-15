@@ -2,21 +2,32 @@
 
 import Button from "@codegouvfr/react-dsfr/Button";
 import Input from "@codegouvfr/react-dsfr/Input";
+import MuiDsfrThemeProvider from "@codegouvfr/react-dsfr/mui";
 import Select from "@codegouvfr/react-dsfr/Select";
+import Autocomplete, { createFilterOptions } from "@mui/material/Autocomplete";
 import { useState } from "react";
-import type { CustomProjectRole } from "@mnemo/contracts/project-access";
+import type {
+  CustomProjectRole,
+  PastCollaborator,
+} from "@mnemo/contracts/project-access";
 import { issueProjectInvitation } from "@/server/project-access/actions";
 import { type AssignablePermission } from "../model/access-permissions";
 import { useProjectAccessAction } from "../model/use-project-access-action";
 import { PermissionPicker, RolePicker } from "./access-pickers";
 import { Feedback } from "./access-feedback";
 
+const matchNameOrEmail = createFilterOptions<PastCollaborator>({
+  stringify: (collaborator) => `${collaborator.name} ${collaborator.email}`,
+});
+
 export function InvitationEditor({
   projectId,
   roles,
+  pastCollaborators,
 }: {
   projectId: string;
   roles: CustomProjectRole[];
+  pastCollaborators: PastCollaborator[];
 }) {
   const [email, setEmail] = useState("");
   const [baseRole, setBaseRole] = useState<"viewer" | "editor">("viewer");
@@ -51,17 +62,41 @@ export function InvitationEditor({
         l&apos;invitation.
       </p>
       <Feedback error={error} success={success} />
-      <Input
-        label="Adresse e-mail de la personne"
-        nativeInputProps={{
-          autoComplete: "email",
-          maxLength: 320,
-          onChange: (event) => setEmail(event.target.value),
-          required: true,
-          type: "email",
-          value: email,
-        }}
-      />
+      <MuiDsfrThemeProvider>
+        <Autocomplete
+          freeSolo
+          className="mb-6"
+          filterOptions={matchNameOrEmail}
+          getOptionLabel={(option) =>
+            typeof option === "string" ? option : option.email
+          }
+          inputValue={email}
+          onInputChange={(_event, value) => setEmail(value)}
+          options={pastCollaborators}
+          renderInput={(params) => (
+            <Input
+              ref={params.InputProps.ref}
+              label="Adresse e-mail de la personne"
+              nativeInputProps={{
+                ...params.inputProps,
+                maxLength: 320,
+                required: true,
+                type: "email",
+              }}
+            />
+          )}
+          renderOption={({ key, ...optionProps }, collaborator) => (
+            <li key={key} {...optionProps}>
+              <span className="flex flex-col">
+                {collaborator.name}
+                <span className="text-sm text-[var(--text-mention-grey)]">
+                  {collaborator.email}
+                </span>
+              </span>
+            </li>
+          )}
+        />
+      </MuiDsfrThemeProvider>
       <Select
         label="Rôle de base"
         hint="Lecture : consulter uniquement. Édition : modifier le dossier, les fichiers et les BCF."

@@ -20,9 +20,14 @@ export async function ProjectAccessScreen({
   const project = await getProjectService().find(actorId, parsed.data);
   if (!project) notFound();
 
+  const access = getProjectAccessService();
   let overview;
+  let pastCollaborators;
   try {
-    overview = await getProjectAccessService().list(actorId, parsed.data);
+    [overview, pastCollaborators] = await Promise.all([
+      access.list(actorId, parsed.data),
+      access.listPastCollaborators(actorId, parsed.data),
+    ]);
   } catch (error) {
     if (error instanceof ProjectAccessDeniedError) notFound();
     throw error;
@@ -41,7 +46,11 @@ export async function ProjectAccessScreen({
         <p className="mb-8 text-[var(--text-mention-grey)]">
           Invitez des personnes et définissez leurs droits dans ce dossier.
         </p>
-        <ProjectAccessManager projectId={project.id} overview={overview} />
+        <ProjectAccessManager
+          projectId={project.id}
+          overview={overview}
+          pastCollaborators={pastCollaborators}
+        />
       </div>
     </div>
   );

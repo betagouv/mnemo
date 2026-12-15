@@ -7,9 +7,14 @@ import { Prisma, type MnemoPrismaDatabase } from "@mnemo/database";
 import { isProjectPermission } from "@mnemo/domain/project";
 
 import { ProjectAccessDeniedError } from "../application/project-access-service";
-import type { ProjectAccessOverview } from "@mnemo/contracts/project-access";
+import type {
+  PastCollaborator,
+  ProjectAccessOverview,
+} from "@mnemo/contracts/project-access";
 import type { ProjectAccessRepository } from "../application/project-access-repository";
 import { requireOwner, requireProjectRoles } from "./project-access-guards";
+
+const pastCollaboratorLimit = 200;
 
 async function replaceGrants(
   tx: Prisma.TransactionClient,
@@ -87,6 +92,37 @@ export class PrismaProjectAccessRepository implements ProjectAccessRepository {
         expiresAt: invitation.expires_at,
       })),
     };
+  }
+
+  async listPastCollaborators(
+    actorId: string,
+    projectId: string,
+  ): Promise<PastCollaborator[]> {
+    const pendingInvitations = await this.db.project_invitations.findMany({
+      where: { project_id: projectId, expires_at: { gt: new Date() } },
+      select: { email: true },
+    });
+    const collaborators = await this.db.users.findMany({
+      where: {
+        id: { not: actorId },
+        email: {
+          notIn: pendingInvitations.map((invitation) => invitation.email),
+        },
+        project_members: {
+          some: {
+            projects: { project_members: { some: { user_id: actorId } } },
+          },
+          none: { project_id: projectId },
+        },
+      },
+      select: { display_name: true, email: true },
+      orderBy: [{ display_name: "asc" }, { email: "asc" }],
+      take: pastCollaboratorLimit,
+    });
+    return collaborators.map((collaborator) => ({
+      name: collaborator.display_name,
+      email: collaborator.email,
+    }));
   }
 
   async createRole(actorId: string, input: CreateProjectRoleInput) {
