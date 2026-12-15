@@ -22,6 +22,10 @@ import type {
   CreateBcfTopicInput,
 } from "@mnemo/contracts/bcf";
 import { MIN_ISOLATION_CONTEXT_OPACITY } from "@mnemo/contracts/bim-filters";
+import {
+  defaultUserSettings,
+  type UserSettings,
+} from "@mnemo/contracts/user-settings";
 import type {
   PointCloudGeoreference,
   PointCloudTransform,
@@ -53,6 +57,13 @@ import {
 import { GpuFrameBacklog } from "./gpu-frame-backlog";
 import { startRenderer } from "./renderer-start";
 import { SceneInteractions } from "./scene-interactions";
+import {
+  maxPixelRatio,
+  opaqueElementIds,
+  renderStyleFilter,
+  renderStyleOptions,
+  whiteElement,
+} from "./render-style";
 import { entityBounds } from "./entity-bounds";
 import { StableIdSet } from "./stable-id-set";
 import { SectionController } from "../section/section-controller";
@@ -190,6 +201,10 @@ export class IfcViewerController {
     this.updateSnapshot({ history }),
   );
   private projectionSwitchGeneration = 0;
+  private userSettings = defaultUserSettings;
+  /** The elements the black and white style paints; null until asked, and after a load. */
+  private whiteElementIds: Set<number> | null = null;
+  private renderStyleOptions = renderStyleOptions(defaultUserSettings);
   private backgroundColor: [number, number, number, number] = [
     0.97, 0.97, 0.985, 1,
   ];
@@ -218,6 +233,8 @@ export class IfcViewerController {
       updateModelSnapshot: (assetId, update) =>
         this.updateModelSnapshot(assetId, update),
       onModelReady: () => {
+        this.whiteElementIds = null;
+        this.syncColorOverrides();
         this.layerVisibility.rebuild();
         // The first model fixes the scene origin, and may define the frame.
         void this.pointCloudLayers.refreshPlacements();
@@ -559,6 +576,7 @@ export class IfcViewerController {
   ) {
     const before = this.layerVisibility.capture();
     if (!this.layerVisibility.set(assetId, target, mode)) return;
+    this.syncColorOverrides();
     this.updateModelSnapshot(assetId, {});
     this.renderer.requestRender();
     this.recordLayers(
@@ -593,6 +611,7 @@ export class IfcViewerController {
 
   private restoreLayers(state: BimLayerState) {
     this.layerVisibility.restore(state);
+    this.syncColorOverrides();
     this.updateSnapshot({});
     this.renderer.requestRender();
   }
@@ -629,6 +648,17 @@ export class IfcViewerController {
   setBackgroundColor(color: [number, number, number, number]) {
     this.backgroundColor = color;
     this.renderer.requestRender();
+  }
+
+  /** Display preferences of the account: outside the display history. */
+  applyUserSettings(settings: UserSettings) {
+    const styleChanged = settings.renderStyle !== this.userSettings.renderStyle;
+    this.userSettings = settings;
+    if (styleChanged) this.syncColorOverrides();
+    this.renderStyleOptions = renderStyleOptions(settings);
+    this.canvas.style.filter = renderStyleFilter(settings.renderStyle);
+    // Also asks for the frame that shows the other settings.
+    this.renderer.setMaxPixelRatio(maxPixelRatio(settings.displayQuality));
   }
 
   setPointCloudPointBudget(pointBudget: number) {
@@ -1284,6 +1314,7 @@ export class IfcViewerController {
             isInteracting: frame.moving,
           }),
       clearColor: this.backgroundColor,
+      ...this.renderStyleOptions,
       selectedId:
         this.snapshot.selection && this.snapshot.activeModelId
           ? this.federation.toGlobalId(
@@ -1389,18 +1420,7 @@ export class IfcViewerController {
 
   private syncColorOverrides() {
     const scene = this.renderer.getScene();
-    // IFC-Lite promotes entity color overrides to the opaque render pass.
-    // Keep the full requested palette in the visual plan, and send colors
-    // only for focused elements while the surrounding model is ghosted.
-    const colors = this.ghostExceptIds
-      ? new Map<number, [number, number, number, number]>()
-      : this.colorOverrides;
-    if (this.ghostExceptIds && this.colorOverrides.size) {
-      for (const id of this.ghostExceptIds) {
-        const color = this.colorOverrides.get(id);
-        if (color) colors.set(id, color);
-      }
-    }
+    const colors = this.renderedColors();
     if (colors.size === 0) {
       scene.clearColorOverrides();
       return;
@@ -1411,6 +1431,42 @@ export class IfcViewerController {
     if (device && pipeline) {
       scene.setColorOverrides(colors, device, pipeline);
     }
+  }
+
+  /** The colours sent to the renderer: the requested ones, over white in black and white. */
+  private renderedColors() {
+    const requested = this.focusedColorOverrides();
+    if (this.userSettings.renderStyle !== "grayscale") return requested;
+    this.whiteElementIds ??= opaqueElementIds(
+      this.renderer.getScene(),
+      this.sceneElementIds(),
+    );
+    // A ghosted element keeps its own colour: an override would draw it opaque.
+    const opaque = this.opaqueIds();
+    const colors = new Map<number, [number, number, number, number]>();
+    for (const id of this.whiteElementIds)
+      if (!opaque || opaque.has(id)) colors.set(id, whiteElement);
+    for (const [id, color] of requested) colors.set(id, color);
+    return colors;
+  }
+
+  /**
+   * IFC-Lite promotes entity color overrides to the opaque render pass.
+   * Keep the full requested palette in the visual plan, and send colors
+   * only for focused elements while the surrounding model is ghosted.
+   */
+  private focusedColorOverrides() {
+    if (!this.ghostExceptIds) return this.colorOverrides;
+    const colors = new Map<number, [number, number, number, number]>();
+    for (const id of this.ghostExceptIds) {
+      const color = this.colorOverrides.get(id);
+      if (color) colors.set(id, color);
+    }
+    return colors;
+  }
+
+  private *sceneElementIds() {
+    for (const model of this.models.values()) yield* model.meshIds;
   }
 
   private bcfPreviewIds = new Set<number>();
@@ -1472,6 +1528,7 @@ export class IfcViewerController {
       hiddenIds: this.hiddenIds,
       colorOverrides: this.colorOverrides,
       renderScene: () => this.renderScene({ kind: "capture" }),
+      snapshotFilter: renderStyleFilter(this.userSettings.renderStyle),
       bcfObjects: () => this.bcfObjects(),
       applyVisualPlan: (plan: IfcVisualPlan) => this.applyVisualPlan(plan),
       commitSelection: (selectedIds: number[]) => {

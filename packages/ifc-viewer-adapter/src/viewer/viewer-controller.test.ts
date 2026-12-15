@@ -1,3 +1,4 @@
+import { defaultUserSettings } from "@mnemo/contracts/user-settings";
 import type {
   GeometryProcessor,
   MeshData,
@@ -22,6 +23,7 @@ function createHarness({
   rendererInit,
 }: { rendererInit?: () => Promise<void> } = {}) {
   const calls = {
+    maxPixelRatio: null as number | null,
     rendererCreated: 0,
     rendererInitialized: 0,
     geometryInitialized: 0,
@@ -273,6 +275,10 @@ function createHarness({
     requestRender: () => {
       renderRequested = true;
     },
+    setMaxPixelRatio: (ratio: number) => {
+      calls.maxPixelRatio = ratio;
+      renderRequested = true;
+    },
     peekRenderRequest: () => renderRequested,
     consumeRenderRequest: () => {
       const requested = renderRequested;
@@ -370,7 +376,7 @@ function createHarness({
   const canvas = {
     width: 1_000,
     height: 700,
-    style: {},
+    style: {} as { filter?: string },
     addEventListener: (
       type: string,
       listener: EventListenerOrEventListenerObject,
@@ -675,6 +681,7 @@ function createHarness({
 
   return {
     calls,
+    canvas,
     controller: new IfcViewerController(canvas, runtime),
     setCanvasPixelSize(width: number, height: number) {
       canvas.width = width;
@@ -837,6 +844,56 @@ describe("IfcViewerController", () => {
     advanceFrame();
 
     expect(calls.lastRenderOptions?.clearColor).toEqual([0.12, 0.12, 0.12, 1]);
+    expect(calls.rendererCreated).toBe(1);
+    expect(calls.fitToView).toBe(0);
+    controller.dispose();
+  });
+
+  it("changes the render style on the existing renderer, and turns its effects off again", async () => {
+    const { calls, canvas, controller, advanceFrame } = createHarness();
+    await controller.init();
+
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      renderStyle: "realistic",
+    });
+    advanceFrame();
+    expect(calls.lastRenderOptions?.sunShadows?.enabled).toBe(true);
+    expect(calls.lastRenderOptions?.environment?.skyEnabled).toBe(true);
+
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      renderStyle: "grayscale",
+    });
+    advanceFrame();
+    expect(calls.lastRenderOptions?.sunShadows).toEqual({ enabled: false });
+    expect(calls.lastRenderOptions?.environment).toEqual({});
+    expect(canvas.style.filter).toBe("grayscale(1)");
+
+    controller.applyUserSettings(defaultUserSettings);
+    expect(canvas.style.filter).toBe("none");
+    expect(calls.rendererCreated).toBe(1);
+    expect(calls.fitToView).toBe(0);
+    controller.dispose();
+  });
+
+  it("draws the display quality and effects the account asks for", async () => {
+    const { calls, controller, advanceFrame } = createHarness();
+    await controller.init();
+
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      displayQuality: "fluid",
+      separationLines: false,
+      contactShading: true,
+    });
+    advanceFrame();
+
+    expect(calls.maxPixelRatio).toBe(0.75);
+    expect(calls.lastRenderOptions?.visualEnhancement).toMatchObject({
+      contactShading: { quality: "low" },
+      separationLines: { enabled: false },
+    });
     expect(calls.rendererCreated).toBe(1);
     expect(calls.fitToView).toBe(0);
     controller.dispose();
@@ -1608,6 +1665,38 @@ describe("IfcViewerController", () => {
     expect(resets).toEqual([]);
     expect(calls.rendererCreated).toBe(1);
     unsubscribe();
+    controller.dispose();
+  });
+
+  it("paints the elements white in black and white, under the requested colors and never on ghosted context", async () => {
+    const { controller, calls } = createHarness();
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "a.ifc",
+      downloadUrl: "http://storage.local/a.ifc",
+    });
+    const blackAndWhite = { ...defaultUserSettings, renderStyle: "grayscale" };
+
+    controller.applyUserSettings(blackAndWhite as typeof defaultUserSettings);
+    expect([...calls.colorOverrides]).toEqual([[42, [1, 1, 1, 1]]]);
+
+    controller.applyVisualPlan({
+      colors: [{ ids: [42], color: [1, 0, 0, 1] }],
+    });
+    expect([...calls.colorOverrides]).toEqual([[42, [1, 0, 0, 1]]]);
+
+    // Element 42 becomes ghosted context: an override would draw it opaque.
+    controller.applyVisualPlan({
+      focusIds: [84],
+      showContext: true,
+      contextOpacity: 0.2,
+    });
+    expect(calls.colorOverrides.size).toBe(0);
+
+    controller.applyVisualPlan({ label: null });
+    expect([...calls.colorOverrides]).toEqual([[42, [1, 1, 1, 1]]]);
+    controller.applyUserSettings(defaultUserSettings);
+    expect(calls.colorOverrides.size).toBe(0);
     controller.dispose();
   });
 

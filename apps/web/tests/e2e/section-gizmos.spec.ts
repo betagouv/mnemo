@@ -115,9 +115,11 @@ test("moves box faces and section planes with projected axis arrows", async ({
     );
     const viewport = await canvas.boundingBox();
     if (!viewport) throw new Error("Missing viewport");
-    await page.mouse.move(viewport.x + 120, viewport.y + 150);
+    // Orbit from free canvas, right of the panel that covers its left side.
+    const free = viewport.x + viewport.width / 2;
+    await page.mouse.move(free, viewport.y + 150);
     await page.mouse.down();
-    await page.mouse.move(viewport.x + 160, viewport.y + 170, { steps: 8 });
+    await page.mouse.move(free + 40, viewport.y + 170, { steps: 8 });
     await page.mouse.up();
     await expect
       .poll(() => arrow.evaluate((element) => element.style.transform))
