@@ -20,6 +20,8 @@ type CaptureOptions = {
   themes?: Theme[];
   /** Capture one region instead of the viewport. */
   target?: Locator;
+  /** Leave the pointer where it is: moving it away would continue a drag. */
+  duringGesture?: boolean;
 };
 
 type Evidence = {
@@ -93,7 +95,7 @@ export const test = e2eTest.extend<{
     await provide({
       async capture(
         name: string,
-        { themes = ["light"], target }: CaptureOptions = {},
+        { themes = ["light"], target, duringGesture }: CaptureOptions = {},
       ) {
         if (taken.has(name)) throw new Error(`Capture "${name}" taken twice`);
         taken.add(name);
@@ -102,7 +104,7 @@ export const test = e2eTest.extend<{
           .getAttribute("data-fr-theme");
         await hideDevelopmentOverlay(page);
         // A hovered control would show its tooltip in the capture.
-        await page.mouse.move(0, 0);
+        if (!duringGesture) await page.mouse.move(0, 0);
         for (const theme of themes) {
           await setTheme(page, theme);
           const file = path.join(directory, `${prefix}--${name}-${theme}.png`);

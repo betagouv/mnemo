@@ -63,6 +63,7 @@ import type {
 } from "@/entities/viewer";
 import styles from "./ifc-viewer.module.css";
 import { ProjectLayers } from "./project-layers";
+import { NavigationAnchorMarker } from "./navigation-anchor-marker";
 import { ViewCube } from "./view-cube";
 import { ViewerActiveModifiers } from "./viewer-active-modifiers";
 import { ViewerSelection } from "./viewer-selection";
@@ -306,6 +307,7 @@ export function ProjectViewer({
           tabIndex={0}
         />
 
+        <NavigationAnchorMarker getViewer={getViewer} phase={snapshot.phase} />
         {measurementsEnabled ? <MeasurementOverlay /> : null}
 
         <BcfMarkers

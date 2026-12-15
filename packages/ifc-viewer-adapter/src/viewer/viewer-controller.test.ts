@@ -1561,8 +1561,8 @@ describe("IfcViewerController", () => {
       preventDefault: () => undefined,
     });
 
+    await vi.waitFor(() => expect(calls.zoom).toBe(1));
     expect(calls.orbit).toBe(1);
-    expect(calls.zoom).toBe(1);
     expect(calls.fitToView).toBe(0);
     expect(calls.rendererCreated).toBe(1);
     controller.dispose();
@@ -1596,18 +1596,21 @@ describe("IfcViewerController", () => {
     };
 
     drag(1);
-    expect(calls.panDeltas[0]).toEqual({ x: 40, y: 20 });
+    await vi.waitFor(() => expect(calls.panDeltas).toHaveLength(1));
+    const perspective = calls.panDeltas[0];
+    expect(perspective.x).toBeCloseTo(perspective.y * 2);
 
+    // The same visible height moves the scene as much in both projections.
     setExternalProjectionMode("orthographic");
     zoomOrthographic((20 * Math.tan(Math.PI / 6)) / getCameraPose().orthoSize);
     drag(2);
-    expect(calls.panDeltas[1].x).toBeCloseTo(40);
-    expect(calls.panDeltas[1].y).toBeCloseTo(20);
+    expect(calls.panDeltas[1].x).toBeCloseTo(perspective.x);
+    expect(calls.panDeltas[1].y).toBeCloseTo(perspective.y);
 
     zoomOrthographic(0.25);
     drag(3);
-    expect(calls.panDeltas[2].x).toBeCloseTo(10);
-    expect(calls.panDeltas[2].y).toBeCloseTo(5);
+    expect(calls.panDeltas[2].x).toBeCloseTo(perspective.x / 4);
+    expect(calls.panDeltas[2].y).toBeCloseTo(perspective.y / 4);
     expect(calls.fitToView).toBe(0);
     expect(calls.rendererCreated).toBe(1);
     controller.dispose();
@@ -1657,8 +1660,38 @@ describe("IfcViewerController", () => {
     },
   );
 
+  it("shows where the anchor of a drag sits on the canvas, then hides it", async () => {
+    const { calls, controller, dispatch, advanceFrame, setPickWorldXYZ } =
+      createHarness();
+    await controller.loadIfc({
+      assetId: "model-a",
+      fileName: "model.ifc",
+      downloadUrl: "http://storage.local/model.ifc",
+    });
+    setPickWorldXYZ({ x: 8, y: 9, z: 10 });
+    const anchors: ({ x: number; y: number } | null)[] = [];
+    controller.subscribeNavigationAnchor((anchor) => anchors.push(anchor));
+
+    dispatch("pointerdown", {
+      button: 0,
+      clientX: 100,
+      clientY: 120,
+      pointerId: 7,
+    });
+    dispatch("pointermove", { clientX: 130, clientY: 140, pointerId: 7 });
+    await vi.waitFor(() => expect(calls.orbit).toBe(1));
+    advanceFrame();
+    advanceFrame();
+    dispatch("pointerup", { type: "pointerup", button: 0, pointerId: 7 });
+    advanceFrame();
+
+    // The fake camera projects a point at its x and y from the canvas centre.
+    expect(anchors).toEqual([null, { x: 508, y: 341 }, null]);
+    controller.dispose();
+  });
+
   it.each(["measurement", "section"])(
-    "keeps the navigation pivot while the %s tool is picking",
+    "turns around the ground while the %s tool is picking",
     async (tool) => {
       const { calls, controller, dispatch } = createHarness();
       await controller.loadIfc({
@@ -1678,7 +1711,7 @@ describe("IfcViewerController", () => {
       dispatch("pointermove", { clientX: 130, clientY: 140, pointerId: 7 });
       await vi.waitFor(() => expect(calls.orbit).toBe(1));
       expect(calls.pick).toBe(0);
-      expect(calls.orbitCenter).toBeNull();
+      expect(calls.orbitCenter).not.toBeNull();
       controller.dispose();
     },
   );

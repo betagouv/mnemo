@@ -56,6 +56,7 @@ import {
 } from "./large-model-rendering";
 import { GpuFrameBacklog } from "./gpu-frame-backlog";
 import { startRenderer } from "./renderer-start";
+import { groundAnchor } from "./navigation-anchor";
 import { SceneInteractions } from "./scene-interactions";
 import {
   maxPixelRatio,
@@ -98,6 +99,8 @@ export type ViewerCameraRotation = ReturnType<
   ReturnType<Renderer["getCamera"]>["getRotation"]
 >;
 
+/** Where the anchor of the gesture in progress shows on the canvas, in CSS pixels. */
+export type ViewerNavigationAnchor = { x: number; y: number };
 export type ViewerProjectionMode = ReturnType<
   ReturnType<Renderer["getCamera"]>["getProjectionMode"]
 >;
@@ -157,6 +160,10 @@ export class IfcViewerController {
     (rotation: ViewerCameraRotation) => void
   >();
   private lastCameraRotation: ViewerCameraRotation | null = null;
+  private readonly navigationAnchorListeners = new Set<
+    (anchor: ViewerNavigationAnchor | null) => void
+  >();
+  private lastNavigationAnchor: ViewerNavigationAnchor | null = null;
   private readonly projectionModeListeners = new Set<
     (mode: ViewerProjectionMode) => void
   >();
@@ -288,7 +295,7 @@ export class IfcViewerController {
       canvas,
       renderer: this.renderer,
       onPick: (x, y, additive) => this.pickEntity(x, y, additive),
-      findOrbitCenter: (x, y) => this.findOrbitCenter(x, y),
+      findAnchor: (x, y) => this.findNavigationAnchor(x, y),
       getCursor: () => (this.measurementPickHandler ? "crosshair" : "grab"),
     });
   }
@@ -311,6 +318,19 @@ export class IfcViewerController {
 
     return () => {
       this.cameraRotationListeners.delete(listener);
+    };
+  }
+
+  /** Follow the point a rotation, a pan or a zoom holds on to; null between gestures. */
+  subscribeNavigationAnchor(
+    listener: (anchor: ViewerNavigationAnchor | null) => void,
+  ) {
+    if (this.disposed) return () => undefined;
+    this.navigationAnchorListeners.add(listener);
+    listener(this.lastNavigationAnchor);
+
+    return () => {
+      this.navigationAnchorListeners.delete(listener);
     };
   }
 
@@ -1262,6 +1282,7 @@ export class IfcViewerController {
     this.federation.clear();
     this.listeners.clear();
     this.cameraRotationListeners.clear();
+    this.navigationAnchorListeners.clear();
     this.projectionModeListeners.clear();
   }
 
@@ -1337,6 +1358,8 @@ export class IfcViewerController {
             listener(rotation);
         }
       }
+      if (this.navigationAnchorListeners.size > 0)
+        this.notifyNavigationAnchor();
       if (this.projectionModeListeners.size > 0) {
         this.notifyProjectionMode(
           this.renderer.getCamera().getProjectionMode(),
@@ -1366,6 +1389,21 @@ export class IfcViewerController {
     };
 
     this.frameHandle = this.runtime.requestFrame(frame);
+  }
+
+  private notifyNavigationAnchor() {
+    const anchor = this.navigationAnchorOnCanvas();
+    const last = this.lastNavigationAnchor;
+    if (anchor?.x === last?.x && anchor?.y === last?.y) return;
+    this.lastNavigationAnchor = anchor;
+    for (const listener of this.navigationAnchorListeners) listener(anchor);
+  }
+
+  private navigationAnchorOnCanvas(): ViewerNavigationAnchor | null {
+    const anchor = this.interactions.anchor;
+    if (!anchor) return null;
+    const { width, height } = this.canvas.getBoundingClientRect();
+    return this.renderer.getCamera().projectToScreen(anchor, width, height);
   }
 
   private renderScene(frame: SceneFrame) {
@@ -1434,7 +1472,12 @@ export class IfcViewerController {
     );
   }
 
-  private async findOrbitCenter(x: number, y: number) {
+  /** What a gesture at this canvas point holds on to: the surface under the cursor, or the ground. */
+  private async findNavigationAnchor(x: number, y: number) {
+    return (await this.pickSurfacePoint(x, y)) ?? this.groundPointAt(x, y);
+  }
+
+  private async pickSurfacePoint(x: number, y: number) {
     if (this.measurementPickHandler || this.sections.isPicking) return null;
     const generation = this.modelLoader.generation;
     const hit = await this.renderer.pick(x, y, {
@@ -1446,6 +1489,18 @@ export class IfcViewerController {
     });
     if (!hit || !this.modelLoader.isCurrentLoad(generation)) return null;
     return this.entityOrbitCenter(hit.expressId, hit.worldXYZ);
+  }
+
+  private groundPointAt(x: number, y: number) {
+    const camera = this.renderer.getCamera();
+    const sceneBounds =
+      camera.getSceneBounds() ?? this.renderer.getScene().getBounds();
+    if (!sceneBounds) return null;
+    const { width, height } = this.canvas.getBoundingClientRect();
+    const ray = camera.unprojectToRay(x, y, width, height);
+    // The scene is Y up; the project's zero height is its origin's Z.
+    const projectZeroSceneY = 0 - this.modelLoader.renderOrigin.z;
+    return groundAnchor(ray, projectZeroSceneY, sceneBounds);
   }
 
   private entityOrbitCenter(globalId: number, surface?: Vec3) {
