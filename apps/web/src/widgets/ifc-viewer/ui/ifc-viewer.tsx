@@ -300,6 +300,7 @@ export function ProjectViewer({
           aria-label={`Vue 3D du projet ${projectName}`}
           data-phase={snapshot.phase}
           data-render-style={userSettings.settings.renderStyle}
+          data-section-caps={snapshot.sectionCapPolygons}
           className={`${styles.canvas} ${snapshot.section.pickMode ? styles.pickingCanvas : ""}`}
           ref={canvasRef}
           tabIndex={0}

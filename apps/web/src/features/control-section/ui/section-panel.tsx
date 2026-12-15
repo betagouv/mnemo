@@ -92,6 +92,7 @@ function BoxFaceInput({
 }
 
 export function SectionPanel({
+  capNotice,
   getViewer,
   hasIfcGeometry,
   hasPointCloud,
@@ -99,6 +100,8 @@ export function SectionPanel({
   onModeChange,
   section,
 }: {
+  /** Why some cut surfaces are left hollow. */
+  capNotice: string | null;
   getViewer: () => SectionViewer | null;
   hasIfcGeometry: boolean;
   hasPointCloud: boolean;
@@ -235,6 +238,11 @@ export function SectionPanel({
       {section.message ? (
         <p className="fr-error-text m-0" role="alert">
           {section.message}
+        </p>
+      ) : null}
+      {section.active && capNotice ? (
+        <p className="fr-warning-text m-0" role="status">
+          {capNotice}
         </p>
       ) : null}
       {section.active ? (

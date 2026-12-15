@@ -560,11 +560,14 @@ test("navigates and snaps measurements on a real storey plan", async ({
   expect(await sceneCanvas!.evaluate((element) => element.isConnected)).toBe(
     true,
   );
+  // The cut surfaces of the section are computed in a worker of their own.
+  const withSectionCaps = beforeNewLevel + 2;
+  await expect.poll(() => workerCount).toBe(withSectionCaps);
   await page
     .getByRole("button", { name: "Revenir au plan", exact: true })
     .click();
   await expect(plan).toBeVisible();
-  expect(workerCount).toBe(beforeNewLevel + 1);
+  expect(workerCount).toBe(withSectionCaps);
   // Exercise the worker-error path with a fresh controller and no drawing cache.
   await page.addInitScript(() => {
     const postMessage = Worker.prototype.postMessage;

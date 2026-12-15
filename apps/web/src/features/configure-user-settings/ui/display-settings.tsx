@@ -75,6 +75,13 @@ export function DisplaySettings({
         }
         onChange={(contactShading) => change({ ...settings, contactShading })}
       />
+      <ToggleSwitch
+        label="Pochage des coupes"
+        labelPosition="left"
+        showCheckedHint={false}
+        checked={settings.sectionCaps}
+        onChange={(sectionCaps) => change({ ...settings, sectionCaps })}
+      />
     </div>
   );
 }

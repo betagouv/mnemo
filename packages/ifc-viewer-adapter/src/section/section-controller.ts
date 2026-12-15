@@ -12,6 +12,8 @@ import type {
 } from "@ifc-lite/renderer";
 
 import type { IfcSectionSnapshot } from "../viewer/viewer-types";
+import type { SectionCutPlane } from "./section-cut-plane";
+import { boxCutPlanes, cutPlaneThrough } from "./section-cut-planes";
 
 type Point = { x: number; y: number; z: number };
 type Bounds = { min: Point; max: Point };
@@ -73,6 +75,7 @@ export class SectionController {
   private activeBeforePick: IfcSectionSnapshot["active"] = null;
   private pickRevision = 0;
   private pickPending = false;
+  private capsShown = true;
 
   constructor(
     private readonly renderer: Renderer,
@@ -120,6 +123,28 @@ export class SectionController {
           : {}),
       },
     };
+  }
+
+  /** The planes whose cut surfaces are filled, as the renderer clips them. */
+  get cutPlanes(): SectionCutPlane[] {
+    if (!this.capsShown) return [];
+    if (this.state.active === "box" && this.state.box)
+      return boxCutPlanes(this.state.box);
+    const { sectionPlane } = this.renderOptions;
+    if (!sectionPlane) return [];
+    // Resolved by the renderer from the bounds of its last frame: none before it.
+    const frame = this.renderer
+      .getSectionPlaneFrames({ primary: sectionPlane, extras: [] })
+      .find((candidate) => candidate.primary);
+    return frame
+      ? [cutPlaneThrough(null, frame.normal, frame.distance, frame.anchor)]
+      : [];
+  }
+
+  /** Whether the cut surfaces are filled, or left hollow without any cut computed. */
+  setCapsShown(shown: boolean) {
+    this.capsShown = shown;
+    this.renderer.requestRender();
   }
 
   captureBcfPlanes(): BCFClippingPlane[] {

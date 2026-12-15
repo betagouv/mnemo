@@ -275,6 +275,10 @@ function createHarness({
     requestRender: () => {
       renderRequested = true;
     },
+    getSectionPlaneFrames: () => [],
+    uploadSection2DOverlay: () => undefined,
+    clearSection2DOverlay: () => undefined,
+    clearSection2DExtraOverlays: () => undefined,
     setMaxPixelRatio: (ratio: number) => {
       calls.maxPixelRatio = ratio;
       renderRequested = true;
