@@ -22,6 +22,7 @@ export function ViewerToolBar({
   history,
   onUndo,
   onRedo,
+  onResetView,
   onSelect,
   rootRef,
 }: {
@@ -34,6 +35,7 @@ export function ViewerToolBar({
   history: IfcViewerSnapshot["history"];
   onUndo: () => void;
   onRedo: () => void;
+  onResetView: () => void;
   onSelect: (
     panel: ViewerPanelId,
     groupId: ViewerToolGroupId,
@@ -87,6 +89,21 @@ export function ViewerToolBar({
           shortcutLabel="Ctrl+Y"
           onClick={onRedo}
         />
+        <li className={styles.item}>
+          <Button
+            className={styles.trigger}
+            iconId="fr-icon-refresh-line"
+            nativeButtonProps={{ "aria-label": "Réinitialiser la vue" }}
+            onClick={onResetView}
+            priority="tertiary no outline"
+            size="small"
+          >
+            <span aria-hidden="true" className={styles.tooltip}>
+              Réinitialiser la vue : retirer coupes, filtres et masquages, puis
+              tout cadrer
+            </span>
+          </Button>
+        </li>
         {viewerToolGroups
           .filter((group) => canReadBcf || group.id !== "annotations")
           .map((group) => {

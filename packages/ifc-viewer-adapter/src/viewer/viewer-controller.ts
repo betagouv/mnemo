@@ -723,26 +723,68 @@ export class IfcViewerController {
     this.commitVisualPlan(previous, false);
   }
 
+  /** Frame the whole scene from the orientation it has on load. */
   fitToView() {
     if (
       !this.disposed &&
       (this.snapshot.meshCount > 0 ||
         this.snapshot.pointClouds.some((cloud) => cloud.pointCount > 0))
     ) {
+      const camera = this.renderer.getCamera();
+      // IFC-Lite's fit keeps the up vector of a top or bottom view, which
+      // would roll the scene. The renderer is Y up.
+      camera.setUp(0, 1, 0);
+      camera.setOrbitCenter(null);
       this.renderer.fitToView();
       this.renderer.requestRender();
     }
   }
 
-  resetView() {
+  /** Frame what is displayed: hidden, filtered-out and transparent elements do not count. */
+  frameVisible() {
     if (this.disposed) return;
     const camera = this.renderer.getCamera();
     const bounds =
-      camera.getSceneBounds() ?? this.renderer.getScene().getBounds();
+      this.visibleElementBounds() ??
+      camera.getSceneBounds() ??
+      this.renderer.getScene().getBounds();
     if (!bounds) return;
     camera.setOrbitCenter(null);
     void camera.zoomExtent(bounds.min, bounds.max, 0);
     this.renderer.requestRender();
+  }
+
+  /**
+   * The box of the IFC elements drawn opaque, or null when none is hidden or
+   * transparent: the scene bounds then cover them, point clouds included.
+   */
+  private visibleElementBounds() {
+    const hiddenIds = this.hiddenIds;
+    const layerHiddenIds = this.layerVisibility.hiddenIds;
+    const isolatedIds = this.isolatedIds;
+    const opaqueIds = this.opaqueIds();
+    const everythingOpaque =
+      !hiddenIds.size && !layerHiddenIds.size && !isolatedIds && !opaqueIds;
+    if (everythingOpaque) return null;
+    const scene = this.renderer.getScene();
+    const min = { x: Infinity, y: Infinity, z: Infinity };
+    const max = { x: -Infinity, y: -Infinity, z: -Infinity };
+    let found = false;
+    for (const model of this.models.values()) {
+      for (const id of model.meshIds) {
+        if (hiddenIds.has(id) || layerHiddenIds.has(id)) continue;
+        if (isolatedIds && !isolatedIds.has(id)) continue;
+        if (opaqueIds && !opaqueIds.has(id)) continue;
+        const bounds = entityBounds(scene, id);
+        if (!bounds) continue;
+        found = true;
+        for (const axis of ["x", "y", "z"] as const) {
+          min[axis] = Math.min(min[axis], bounds.min[axis]);
+          max[axis] = Math.max(max[axis], bounds.max[axis]);
+        }
+      }
+    }
+    return found ? { min, max } : null;
   }
 
   setPresetView(view: ViewerPresetView) {

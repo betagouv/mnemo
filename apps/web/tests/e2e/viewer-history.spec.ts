@@ -79,6 +79,19 @@ test("undoes and redoes display changes from the tool rail and the keyboard", as
     );
     await expect(redo).toHaveAttribute("aria-disabled", "true");
 
+    // Resetting the view shows the hidden model again, as one undoable step.
+    const visibilityChanged = page.getByRole("button", {
+      name: "Retirer Visibilité modifiée",
+    });
+    await expect(visibilityChanged).toBeVisible();
+    await tools.getByRole("button", { name: "Réinitialiser la vue" }).click();
+    await expect(visibilityChanged).toBeHidden();
+    await expect(undo).toHaveAccessibleName(
+      "Annuler : Réinitialiser la vue (Ctrl+Z)",
+    );
+    await undo.click();
+    await expect(visibilityChanged).toBeVisible();
+
     // The renderer stays mounted through every undo and redo.
     expect(
       await canvas.evaluate((node, prior) => node === prior, original),
