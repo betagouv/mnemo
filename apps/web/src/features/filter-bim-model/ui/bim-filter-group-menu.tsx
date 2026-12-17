@@ -29,7 +29,7 @@ export function BimFilterGroupMenu({
         }
       }}
     >
-      <summary aria-label={`Actions du groupe ${name}`}>
+      <summary aria-label={`Actions de la vue filtrée ${name}`}>
         <span aria-hidden="true" className="fr-icon-more-fill" />
       </summary>
       <div
@@ -52,7 +52,7 @@ export function BimFilterGroupMenu({
           size="small"
           priority="tertiary no outline"
           iconId="ri-file-copy-line"
-          title={`Dupliquer le groupe ${name}`}
+          title={`Dupliquer la vue filtrée ${name}`}
           onClick={onDuplicate}
         >
           Dupliquer
@@ -61,7 +61,7 @@ export function BimFilterGroupMenu({
           size="small"
           priority="tertiary no outline"
           iconId="fr-icon-delete-line"
-          title={`Supprimer le groupe ${name}`}
+          title={`Supprimer la vue filtrée ${name}`}
           onClick={onRemove}
         >
           Supprimer

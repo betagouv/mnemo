@@ -21,9 +21,9 @@ import type {
   BcfMarkerTopic,
   CreateBcfTopicInput,
 } from "@mnemo/contracts/bcf";
-import { MIN_ISOLATION_CONTEXT_OPACITY } from "@mnemo/contracts/bim-filters";
 import {
   defaultUserSettings,
+  MIN_ISOLATION_CONTEXT_OPACITY,
   type UserSettings,
 } from "@mnemo/contracts/user-settings";
 import type {
@@ -693,9 +693,18 @@ export class IfcViewerController {
 
   /** Display preferences of the account: outside the display history. */
   applyUserSettings(settings: UserSettings) {
-    const styleChanged = settings.renderStyle !== this.userSettings.renderStyle;
+    const previous = this.userSettings;
     this.userSettings = settings;
-    if (styleChanged) this.syncColorOverrides();
+    if (settings.renderStyle !== previous.renderStyle)
+      this.syncColorOverrides();
+    if (
+      settings.isolationContext !== previous.isolationContext ||
+      settings.isolationContextOpacity !== previous.isolationContextOpacity
+    )
+      this.setIsolationContext(
+        settings.isolationContext,
+        settings.isolationContextOpacity,
+      );
     this.renderStyleOptions = renderStyleOptions(settings);
     this.canvas.style.filter = renderStyleFilter(settings.renderStyle);
     this.sections.setCapsShown(settings.sectionCaps);
@@ -1072,29 +1081,26 @@ export class IfcViewerController {
     });
   }
 
-  setIsolationContext(showContext: boolean, contextOpacity: number) {
-    const context = {
-      showContext,
-      contextOpacity: Math.min(
-        0.9,
-        Math.max(MIN_ISOLATION_CONTEXT_OPACITY, contextOpacity),
-      ),
-    };
+  /** The account's preference: it also reaches the plans kept to be restored. */
+  private setIsolationContext(showContext: boolean, contextOpacity: number) {
+    const context = { showContext, contextOpacity };
     if (this.selectionIsolationBase) {
       this.selectionIsolationBase = {
         ...this.selectionIsolationBase,
         ...context,
       };
     }
+    if (this.bcfViewpointBase) {
+      // A viewpoint shows its own components only, until it is left.
+      this.bcfViewpointBase = { ...this.bcfViewpointBase, ...context };
+      return;
+    }
     const focusIds = this.ghostExceptIds ?? this.isolatedIds;
     const previousContext = this.ghostExceptIds;
     this.isolatedIds = focusIds && !showContext ? focusIds : null;
     this.ghostExceptIds = focusIds && showContext ? focusIds : null;
     if (previousContext !== this.ghostExceptIds) this.syncColorOverrides();
-    this.updateSnapshot({
-      visual: { ...this.snapshot.visual, ...context },
-      visualRevision: this.snapshot.visualRevision + 1,
-    });
+    this.updateSnapshot({ visual: { ...this.snapshot.visual, ...context } });
     this.renderer.requestRender();
   }
 

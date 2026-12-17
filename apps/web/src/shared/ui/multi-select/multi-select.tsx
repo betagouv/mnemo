@@ -11,6 +11,8 @@ export type MultiSelectOption = {
   value: string;
   label: string;
   detail?: string;
+  /** A CSS colour shown as a swatch beside the label. */
+  color?: string;
 };
 
 export function MultiSelect({
@@ -151,6 +153,13 @@ export function MultiSelect({
                   next?.focus();
                 }}
               >
+                {option.color ? (
+                  <span
+                    className={styles.swatch}
+                    style={{ background: option.color }}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 {option.label}
               </Tag>
             </li>
@@ -180,6 +189,13 @@ export function MultiSelect({
                       className={`${styles.check} ${value.includes(option.value) ? "fr-icon-check-line" : ""}`}
                       aria-hidden="true"
                     />
+                    {option.color ? (
+                      <span
+                        className={styles.swatch}
+                        style={{ background: option.color }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
                     <span className={styles.optionLabel}>{option.label}</span>
                     {option.detail ? (
                       <small aria-hidden="true">{option.detail}</small>

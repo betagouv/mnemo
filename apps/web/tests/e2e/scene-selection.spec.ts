@@ -265,6 +265,19 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
       name: "Classes IFC",
       exact: true,
     });
+    // Filtered views live in the last tab; a project starts without any.
+    await filters.getByRole("tab", { name: /^Vues filtrées/ }).click();
+    await filters
+      .getByRole("button", { name: "Nouvelle vue filtrée", exact: true })
+      .click();
+    await filters.getByLabel("Nom de la vue filtrée").fill("Mes filtres");
+    await filters
+      .getByRole("button", { name: "Créer la vue filtrée", exact: true })
+      .click();
+    await filters
+      .getByRole("form", { name: /un filtre/ })
+      .getByText("Toutes les classes", { exact: true })
+      .click();
     await classPicker.fill("IfcWall");
     await page.getByRole("option", { name: "IfcWall", exact: true }).click();
     await classPicker.press("Escape");
@@ -304,52 +317,20 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
     ).toBeChecked();
     await expect(saveFilters).toBeDisabled();
     const filterGroup = filters.getByRole("region", {
-      name: "Groupe Mes filtres",
+      name: "Vue filtrée Mes filtres",
       exact: true,
     });
     await filterGroup
-      .getByLabel("Actions du groupe Mes filtres", { exact: true })
+      .getByLabel("Actions de la vue filtrée Mes filtres", { exact: true })
       .click();
     await filterGroup
       .getByTitle("Renommer Mes filtres", { exact: true })
       .click();
-    await filterGroup.getByLabel("Nom du groupe").fill("Structure");
+    await filterGroup.getByLabel("Nom de la vue filtrée").fill("Structure");
     await filterGroup
       .getByRole("button", { name: "Renommer", exact: true })
       .click();
     await expect(temporaryIsolation).toBeVisible();
-    await saveFilters.click();
-    await expect(saveFilters).toBeDisabled();
-    await expect(temporaryIsolation).toBeVisible();
-    const contextSettings = filters.getByRole("button", {
-      name: "Réglages du contexte",
-      exact: true,
-    });
-    await contextSettings.click();
-    const keepContext = filters.getByRole("checkbox", {
-      name: "Garder le reste en transparence",
-      exact: true,
-    });
-    const contextOpacity = filters.getByRole("slider", {
-      name: "Opacité du contexte",
-      exact: true,
-    });
-    await expect(keepContext).toBeChecked();
-    await keepContext.press("Space");
-    await expect(keepContext).not.toBeChecked();
-    await expect(contextOpacity).toBeDisabled();
-    await expect(temporaryIsolation).toBeVisible();
-    await keepContext.press("Space");
-    await expect(keepContext).toBeChecked();
-    await contextOpacity.press("Home");
-    await expect(contextOpacity).toHaveValue("1");
-    for (let step = 0; step < 23; step++)
-      await contextOpacity.press("ArrowRight");
-    await expect(contextOpacity).toHaveValue("24");
-    await expect(temporaryIsolation).toBeVisible();
-    await expect(
-      filters.getByRole("checkbox", { name: "Isoler · IfcWall", exact: true }),
-    ).toBeChecked();
     await saveFilters.click();
     await expect(saveFilters).toBeDisabled();
     await expect(temporaryIsolation).toBeVisible();
@@ -362,9 +343,6 @@ test("reveals the object picked in the scene inside the collapsed model tree", a
       filters.getByRole("checkbox", { name: "Isoler · IfcWall", exact: true }),
     ).toBeChecked();
     await expect(saveFilters).toBeDisabled();
-    await expect(keepContext).toBeChecked();
-    await expect(contextOpacity).toHaveValue("24");
-    await contextSettings.click();
     await page.getByRole("button", { name: "Coupes", exact: true }).click();
     await page
       .getByRole("group", { name: "Type de coupe" })

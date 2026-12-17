@@ -12,6 +12,13 @@ export type DisplayQuality = z.infer<typeof displayQualitySchema>;
 export const sectionCapStyleSchema = z.enum(["solid", "hatched"]);
 export type SectionCapStyle = z.infer<typeof sectionCapStyleSchema>;
 
+export const MIN_ISOLATION_CONTEXT_OPACITY = 0.01;
+export const MAX_ISOLATION_CONTEXT_OPACITY = 0.5;
+const isolationContextOpacitySchema = z
+  .number()
+  .min(MIN_ISOLATION_CONTEXT_OPACITY)
+  .max(MAX_ISOLATION_CONTEXT_OPACITY);
+
 export const userSettingsSchema = z.object({
   renderStyle: renderStyleSchema,
   displayQuality: displayQualitySchema,
@@ -26,6 +33,10 @@ export const userSettingsSchema = z.object({
   hideOpenings: z.boolean(),
   /** Leaves the rooms (IfcSpace) out of the scene and of the explorer. */
   hideSpaces: z.boolean(),
+  /** Keeps what an isolation leaves out as a transparent context instead of removing it. */
+  isolationContext: z.boolean(),
+  /** Opacity of that context, from 0 (invisible) to 1 (opaque). */
+  isolationContextOpacity: isolationContextOpacitySchema,
 });
 export type UserSettings = z.infer<typeof userSettingsSchema>;
 
@@ -39,6 +50,8 @@ export const defaultUserSettings: UserSettings = {
   sectionCapStyle: "solid",
   hideOpenings: true,
   hideSpaces: false,
+  isolationContext: true,
+  isolationContextOpacity: MIN_ISOLATION_CONTEXT_OPACITY,
 };
 
 /** Reads a stored document: a setting that is absent or no longer known takes its default. */
@@ -55,4 +68,8 @@ export const storedUserSettingsSchema = z.object({
   ),
   hideOpenings: z.boolean().catch(defaultUserSettings.hideOpenings),
   hideSpaces: z.boolean().catch(defaultUserSettings.hideSpaces),
+  isolationContext: z.boolean().catch(defaultUserSettings.isolationContext),
+  isolationContextOpacity: isolationContextOpacitySchema.catch(
+    defaultUserSettings.isolationContextOpacity,
+  ),
 });

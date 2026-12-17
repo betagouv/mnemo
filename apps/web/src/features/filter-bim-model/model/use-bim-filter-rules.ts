@@ -2,6 +2,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { IfcVisualPlan } from "@mnemo/ifc-viewer-adapter";
 import type {
+  BimFilterPresets,
   BimFilterGroup,
   BimFilterSettings,
 } from "@mnemo/contracts/bim-filters";
@@ -42,6 +43,7 @@ export function useBimFilterRules(
   const onExternalVisualChange = useEffectEvent(() => {
     publish({
       ...current.current,
+      presets: undefined,
       groups: current.current.groups.map((group) => ({
         ...group,
         enabled: false,
@@ -74,9 +76,16 @@ export function useBimFilterRules(
   }, [getViewer, loadedModels]);
 
   function changeGroups(groups: BimFilterGroup[]) {
+    change({ ...current.current, groups });
+  }
+
+  function changePresets(presets: BimFilterPresets) {
+    change({ ...current.current, presets });
+  }
+
+  function change(next: BimFilterSettings) {
     const viewer = getViewer();
     if (!viewer) return;
-    const next = { ...current.current, groups };
     if (!haveSameBimFilterEffects(current.current, next)) {
       applying.current = true;
       try {
@@ -90,21 +99,32 @@ export function useBimFilterRules(
     publish(next);
   }
 
-  function changeContext(
-    context: Pick<BimFilterSettings, "showContext" | "contextOpacity">,
+  // A step of the history runs long after the render that recorded it.
+  const latestChange = useRef(change);
+  useEffect(() => {
+    latestChange.current = change;
+  });
+
+  /**
+   * Removes filters in one step of the display history. Undo and redo are
+   * commands on the settings of that moment, so that edits made since stay.
+   */
+  function reset(
+    label: string,
+    remove: (settings: BimFilterSettings) => BimFilterSettings,
+    restore: (
+      settings: BimFilterSettings,
+      removed: BimFilterSettings,
+    ) => BimFilterSettings,
   ) {
     const viewer = getViewer();
     if (!viewer) return;
-    applying.current = true;
-    try {
-      viewer.setIsolationContext(context.showContext, context.contextOpacity);
-    } finally {
-      applying.current = false;
-    }
-    publish({
-      ...current.current,
-      showContext: context.showContext,
-      contextOpacity: context.contextOpacity,
+    const removed = current.current;
+    change(remove(removed));
+    viewer.recordDisplayChange({
+      label,
+      undo: () => latestChange.current(restore(current.current, removed)),
+      redo: () => latestChange.current(remove(current.current)),
     });
   }
 
@@ -136,5 +156,5 @@ export function useBimFilterRules(
       },
     };
   };
-  return { settings, changeGroups, changeContext, resetVisuals };
+  return { settings, changeGroups, changePresets, reset, resetVisuals };
 }

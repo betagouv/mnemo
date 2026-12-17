@@ -17,6 +17,6 @@ it("qualifies levels by model even when their ids and labels overlap", () => {
     }),
   ).toBe("IfcWall · RDC · b.ifc");
   expect(bimFilterLabel(models, { ifcClasses: [], storeys: [] })).toBe(
-    "À configurer",
+    "Tous les éléments",
   );
 });

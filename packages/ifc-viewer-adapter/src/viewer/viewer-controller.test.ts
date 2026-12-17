@@ -1774,7 +1774,11 @@ describe("IfcViewerController", () => {
       contextOpacity: 0.01,
     });
 
-    controller.setIsolationContext(false, 0.25);
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      isolationContext: false,
+      isolationContextOpacity: 0.25,
+    });
     expect(controller.getSnapshot().visual).toMatchObject({
       showContext: false,
       contextOpacity: 0.25,
@@ -1866,13 +1870,25 @@ describe("IfcViewerController", () => {
     const requested = controller.getVisualPlan();
     expect([...calls.colorOverrides.keys()]).toEqual([42]);
     const uploads = calls.colorOverridesSet;
-    controller.setIsolationContext(true, 0.3);
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      isolationContext: true,
+      isolationContextOpacity: 0.3,
+    });
     advanceFrame();
     expect(calls.colorOverridesSet).toBe(uploads);
     expect(calls.lastRenderOptions?.ghostAlpha).toBe(0.3);
-    controller.setIsolationContext(false, 0.3);
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      isolationContext: false,
+      isolationContextOpacity: 0.3,
+    });
     expect([...calls.colorOverrides.keys()]).toEqual([42, 84]);
-    controller.setIsolationContext(true, 0.3);
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      isolationContext: true,
+      isolationContextOpacity: 0.3,
+    });
     expect([...calls.colorOverrides.keys()]).toEqual([42]);
     expect(controller.getVisualPlan().colors).toEqual(requested.colors);
     controller.applyVisualPlan({
@@ -1979,11 +1995,15 @@ describe("IfcViewerController", () => {
     controller.isolateSelection();
     // Editing context keeps the isolated ids even if the selection changes.
     controller.selectModelEntity("model-a", 42);
-    controller.setIsolationContext(true, 0.3);
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      isolationContext: true,
+      isolationContextOpacity: 0.3,
+    });
     advanceFrame();
     expect(controller.getSnapshot()).toMatchObject({
       selectionIsolationActive: true,
-      visualRevision: revision + 1,
+      visualRevision: revision,
       visual: {
         label: "Sélection isolée",
         showContext: true,
@@ -1999,17 +2019,25 @@ describe("IfcViewerController", () => {
       ]),
     ).toEqual([42, 84]);
     expect([...calls.colorOverrides.keys()]).toEqual([84]);
-    controller.setIsolationContext(false, 0.3);
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      isolationContext: false,
+      isolationContextOpacity: 0.3,
+    });
     advanceFrame();
     expect(calls.lastRenderOptions?.isolatedIds).toEqual(new Set([84]));
     expect(calls.lastRenderOptions?.ghostExceptIds).toBeNull();
     expect(controller.getSnapshot().selectionIsolationActive).toBe(true);
-    controller.setIsolationContext(true, 0.18);
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      isolationContext: true,
+      isolationContextOpacity: 0.18,
+    });
     controller.clearSelectionIsolation();
     advanceFrame();
     expect(controller.getSnapshot()).toMatchObject({
       selectionIsolationActive: false,
-      visualRevision: revision + 3,
+      visualRevision: revision,
       visual: { label: "Structure", showContext: true, contextOpacity: 0.18 },
     });
     expect(controller.getVisualPlan()).toEqual({
@@ -2047,7 +2075,11 @@ describe("IfcViewerController", () => {
     expect(controller.getVisualPlan()).toEqual(next);
     expect(controller.getSnapshot().selectionIsolationActive).toBe(false);
     controller.isolateSelection();
-    controller.setIsolationContext(false, 0.3);
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      isolationContext: false,
+      isolationContextOpacity: 0.3,
+    });
     expect(controller.getSnapshot().selectionIsolationActive).toBe(true);
     controller.clearSelectionIsolation();
     expect(controller.getSnapshot().visual.label).toBe("Nouveau filtre");
@@ -2092,7 +2124,11 @@ describe("IfcViewerController", () => {
       { ids: [84], color: [0, 0, 1, 1] },
     ]);
     expect(controller.getSnapshot().visual.mode).toBe("isolate");
-    controller.setIsolationContext(false, 0.25);
+    controller.applyUserSettings({
+      ...defaultUserSettings,
+      isolationContext: false,
+      isolationContextOpacity: 0.25,
+    });
     expect(controller.getSnapshot().visual.showContext).toBe(false);
     controller.resetVisuals();
     expect(controller.getSnapshot().visual.mode).toBe("all");

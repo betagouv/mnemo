@@ -39,8 +39,6 @@ const input: SaveBimFiltersInput = {
   projectId,
   version: 0,
   settings: {
-    showContext: true,
-    contextOpacity: 0.18,
     groups: [
       {
         id: randomUUID(),

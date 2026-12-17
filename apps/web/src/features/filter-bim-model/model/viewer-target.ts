@@ -9,5 +9,5 @@ export type BimFilterViewer = Pick<
   | "getVisualPlan"
   | "applyVisualPlan"
   | "resetVisuals"
-  | "setIsolationContext"
+  | "recordDisplayChange"
 >;

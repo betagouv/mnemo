@@ -1,4 +1,4 @@
-import { DEFAULT_ISOLATION_CONTEXT_OPACITY } from "@mnemo/contracts/bim-filters";
+import { defaultUserSettings } from "@mnemo/contracts/user-settings";
 import type { IfcViewerSnapshot } from "./viewer-types";
 import { projectNorth } from "../frame/scene-north";
 import { createEmptySectionSnapshot } from "../section/section-controller";
@@ -26,8 +26,8 @@ export function createEmptyViewerSnapshot(): IfcViewerSnapshot {
       mode: "all",
       label: null,
       matchCount: 0,
-      showContext: true,
-      contextOpacity: DEFAULT_ISOLATION_CONTEXT_OPACITY,
+      showContext: defaultUserSettings.isolationContext,
+      contextOpacity: defaultUserSettings.isolationContextOpacity,
     },
     section: createEmptySectionSnapshot(),
     sectionCapNotice: null,

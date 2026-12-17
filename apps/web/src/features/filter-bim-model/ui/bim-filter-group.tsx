@@ -4,9 +4,9 @@ import Button from "@codegouvfr/react-dsfr/Button";
 import Checkbox from "@codegouvfr/react-dsfr/Checkbox";
 import { retargetBimFilterGroup } from "@mnemo/contracts/bim-filters";
 import type { BimFilterModel } from "../model/bim-filter-model";
-import { MultiSelect } from "@/shared/ui/multi-select";
 import type { BimFilterGroup as FilterGroup } from "@mnemo/contracts/bim-filters";
 import type { BimFilterViewer } from "../model/viewer-target";
+import { BimFilterCriterion } from "./bim-filter-criterion";
 import { BimFilterEditor } from "./bim-filter-editor";
 import { BimFilterRuleList } from "./bim-filter-rule-list";
 import { BimFilterGroupName } from "./bim-filter-group-name";
@@ -43,7 +43,7 @@ export function BimFilterGroup({
   const editing = group.rules.find((rule) => rule.id === editor?.id);
   const showEditor = editor?.id === "new" || Boolean(editing);
   return (
-    <section className={styles.group} aria-label={`Groupe ${group.name}`}>
+    <section className={styles.group} aria-label={`Vue filtrée ${group.name}`}>
       <div className={styles.groupHeading}>
         <Checkbox
           small
@@ -62,7 +62,7 @@ export function BimFilterGroup({
               nativeInputProps: {
                 checked: group.enabled,
                 disabled: !group.assetIds.length,
-                "aria-label": `Activer le groupe ${group.name}`,
+                "aria-label": `Activer la vue filtrée ${group.name}`,
                 onChange: () => onChange({ ...group, enabled: !group.enabled }),
               },
             },
@@ -89,9 +89,10 @@ export function BimFilterGroup({
         />
       </div>
       <div id={id} hidden={!expanded} className={styles.groupBody}>
-        <MultiSelect
+        <BimFilterCriterion
           label="Maquettes ciblées"
-          showSelectedChips
+          allLabel="Toutes les maquettes"
+          allValue={models.map((model) => model.assetId)}
           options={models.map((model) => ({
             value: model.assetId,
             label: model.fileName,
@@ -104,7 +105,7 @@ export function BimFilterGroup({
         />
         {!group.assetIds.length ? (
           <p className={styles.hint}>
-            Choisissez une maquette pour activer ce groupe.
+            Choisissez une maquette pour activer cette vue filtrée.
           </p>
         ) : null}
         {renaming ? (
