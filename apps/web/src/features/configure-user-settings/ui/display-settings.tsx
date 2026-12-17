@@ -12,7 +12,7 @@ import type { UserSettingsControls } from "../model/use-user-settings";
 const renderStyles: { value: RenderStyle; label: string }[] = [
   { value: "color", label: "Couleur" },
   { value: "grayscale", label: "Noir et blanc" },
-  { value: "realistic", label: "Ensoleillé" },
+  { value: "realistic", label: "Ombré" },
 ];
 
 const displayQualities: { value: DisplayQuality; label: string }[] = [

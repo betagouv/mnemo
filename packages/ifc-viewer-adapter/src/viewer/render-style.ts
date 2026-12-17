@@ -60,7 +60,7 @@ const daylight: LightingOptions = {
  * own defaults, a diagonal ink hatch on paper: the hatched style is that one.
  */
 const sectionCapStyles: Record<SectionCapStyle, SectionCapStyleOptions> = {
-  solid: { pattern: "solid", fillColor: [0.2, 0.2, 0.22, 1] },
+  solid: { pattern: "solid", fillColor: [0, 0, 0, 1] },
   hatched: {},
 };
 
