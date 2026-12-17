@@ -7,8 +7,6 @@ import {
 } from "./bim-filters";
 function settings(): BimFilterSettings {
   return {
-    showContext: true,
-    contextOpacity: 0.01,
     groups: [
       {
         id: randomUUID(),
@@ -30,37 +28,48 @@ function settings(): BimFilterSettings {
 }
 describe("BIM filter contracts", () => {
   it("accepts named parents and independently enabled children", () =>
-    expect(bimFilterSettingsSchema.parse(settings())).toEqual(
-      expect.objectContaining({ showContext: true }),
-    ));
+    expect(bimFilterSettingsSchema.safeParse(settings()).success).toBe(true));
+  it("drops the isolation context that older documents stored", () => {
+    const stored = { ...settings(), showContext: false, contextOpacity: 0.3 };
+    expect(Object.keys(bimFilterSettingsSchema.parse(stored))).toEqual([
+      "groups",
+    ]);
+  });
   it("rejects duplicate ids across all groups and children", () => {
     const input = settings();
     input.groups.push({ ...input.groups[0], id: randomUUID() });
     expect(bimFilterSettingsSchema.safeParse(input).success).toBe(false);
   });
-  it("validates names, colors, context and non-empty criteria", () => {
+  it("validates names and colors", () => {
     const input = settings(),
       group = input.groups[0],
       rule = group.rules[0];
     for (const invalid of [
-      { ...input, contextOpacity: 2 },
-      { ...input, contextOpacity: 0.009 },
       { ...input, groups: [{ ...group, name: " " }] },
       {
         ...input,
         groups: [{ ...group, rules: [{ ...rule, color: "url(evil)" }] }],
       },
-      {
-        ...input,
-        groups: [
-          {
-            ...group,
-            rules: [{ ...rule, query: { ifcClasses: [], storeys: [] } }],
-          },
-        ],
-      },
     ])
       expect(bimFilterSettingsSchema.safeParse(invalid).success).toBe(false);
+  });
+  it("accepts an active rule without criteria: it takes every element", () => {
+    const input = settings();
+    input.groups[0].rules[0].query = { ifcClasses: [], storeys: [] };
+    expect(bimFilterSettingsSchema.safeParse(input).success).toBe(true);
+  });
+  it("removes a deleted model from the tabs and keeps their other values", () => {
+    const input = settings();
+    const assetId = input.groups[0].assetIds[0];
+    const selection = {
+      storeyNames: ["RDC"],
+      assetIds: [assetId],
+      ifcClasses: ["IfcDoor"],
+    };
+    input.presets = { isolate: selection, color: selection, hide: selection };
+    expect(bimFilterSettingsSchema.safeParse(input).success).toBe(true);
+    const output = removeBimFilterAsset(input, assetId);
+    expect(output.presets?.hide).toEqual({ ...selection, assetIds: [] });
   });
 });
 

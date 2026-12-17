@@ -1,72 +1,77 @@
 import { describe, expect, it } from "vitest";
+import type {
+  BimFilterGroup,
+  BimFilterSettings,
+} from "@mnemo/contracts/bim-filters";
 import {
   countActiveBimFilterGroups,
-  createBimFilterSettings,
   duplicateBimFilterGroup,
   haveSameBimFilterEffects,
 } from "./bim-filter-groups";
-const model = {
-  assetId: "a",
-  fileName: "a.ifc",
-  catalog: {
-    types: [],
-    unassignedCount: 0,
-    storeys: [{ expressId: 42, name: "RDC", elementCount: 2, elevation: 0 }],
-  },
-};
-describe("project BIM filter groups", () => {
-  it("provides a targeted, inactive color preset and sixteen distinct colors", () => {
-    const settings = createBimFilterSettings([
+
+function group(): BimFilterGroup {
+  return {
+    id: "group",
+    name: "Structure",
+    enabled: true,
+    assetIds: ["a", "b"],
+    rules: [
       {
-        ...model,
-        catalog: {
-          ...model.catalog,
-          storeys: Array.from({ length: 17 }, (_, index) => ({
-            ...model.catalog.storeys[0],
-            expressId: index + 1,
-          })),
-        },
+        id: "rule",
+        enabled: true,
+        action: "color",
+        color: "#6a6af4",
+        query: { ifcClasses: ["IfcWall"], storeys: [] },
       },
-    ]);
-    const preset = settings.groups[1];
-    expect(preset.assetIds).toEqual(["a"]);
-    expect(preset.enabled).toBe(false);
-    expect(preset.rules[0].query.storeys).toEqual([
-      { assetId: "a", storeyId: 1 },
-    ]);
-    expect(
-      new Set(preset.rules.slice(0, 16).map((rule) => rule.color)).size,
-    ).toBe(16);
-    expect(preset.rules[16].color).toBe(preset.rules[0].color);
-  });
-  it("counts each active parent once regardless of its number of targets", () => {
-    const settings = createBimFilterSettings([
-      model,
-      { ...model, assetId: "b" },
-    ]);
+    ],
+  };
+}
+const noSelection = { storeyNames: [], assetIds: [], ifcClasses: [] };
+
+describe("project BIM filter groups", () => {
+  it("counts each active view once regardless of its number of targets", () => {
+    const settings: BimFilterSettings = {
+      groups: [{ ...group(), enabled: false }],
+    };
     expect(countActiveBimFilterGroups(settings)).toBe(0);
-    settings.groups[1].enabled = true;
+    settings.groups[0].enabled = true;
     expect(countActiveBimFilterGroups(settings)).toBe(1);
-    settings.groups.push(duplicateBimFilterGroup(settings.groups[1]));
+    settings.groups.push(duplicateBimFilterGroup(settings.groups[0]));
     expect(countActiveBimFilterGroups(settings)).toBe(2);
-    for (const group of settings.groups)
-      for (const rule of group.rules) rule.enabled = false;
+    for (const item of settings.groups)
+      for (const rule of item.rules) rule.enabled = false;
     expect(countActiveBimFilterGroups(settings)).toBe(0);
+  });
+  it("counts each tab that selects something as one more filter", () => {
+    const settings: BimFilterSettings = {
+      groups: [group()],
+      presets: {
+        isolate: noSelection,
+        color: { ...noSelection, allStoreys: true },
+        hide: { ...noSelection, ifcClasses: ["IfcDoor", "IfcWindow"] },
+      },
+    };
+    expect(countActiveBimFilterGroups(settings)).toBe(3);
   });
   it("distinguishes changes to targets from metadata-only changes", () => {
-    const previous = createBimFilterSettings([model]);
-    previous.groups[1].enabled = true;
+    const previous: BimFilterSettings = { groups: [group()] };
     const next = structuredClone(previous);
-    next.groups[1].name = "Renommé";
+    next.groups[0].name = "Renommé";
     expect(haveSameBimFilterEffects(previous, next)).toBe(true);
-    next.groups[1].assetIds.push("b");
+    next.groups[0].assetIds.push("c");
     expect(haveSameBimFilterEffects(previous, next)).toBe(false);
-    next.groups[1].enabled = false;
-    previous.groups[1].enabled = false;
+    next.groups[0].enabled = false;
+    previous.groups[0].enabled = false;
     expect(haveSameBimFilterEffects(previous, next)).toBe(true);
+    next.presets = {
+      isolate: noSelection,
+      color: noSelection,
+      hide: { ...noSelection, ifcClasses: ["IfcDoor"] },
+    };
+    expect(haveSameBimFilterEffects(previous, next)).toBe(false);
   });
   it("duplicates targets and criteria with fresh group and child ids", () => {
-    const original = createBimFilterSettings([model]).groups[1];
+    const original = group();
     const copy = duplicateBimFilterGroup(original);
     expect(copy.id).not.toBe(original.id);
     expect(copy.rules[0].id).not.toBe(original.rules[0].id);

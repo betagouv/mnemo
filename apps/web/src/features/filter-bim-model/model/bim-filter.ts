@@ -15,6 +15,6 @@ export function bimFilterLabel(
   return (
     [query.ifcClasses.join(", "), levels.join(", ")]
       .filter(Boolean)
-      .join(" · ") || "À configurer"
+      .join(" · ") || "Tous les éléments"
   );
 }

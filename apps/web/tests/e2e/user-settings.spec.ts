@@ -61,7 +61,7 @@ test("keeps the render style chosen in the settings across a reload", async ({
     ).toBeEnabled();
     await expect(panel.getByRole("alert")).toHaveCount(0);
 
-    await choose("Ensoleillé");
+    await choose("Ombré");
     await expect(canvas).toHaveAttribute("data-render-style", "realistic");
     expect(await canvasFilter()).toBe("none");
     // The renderer stays mounted through style changes.

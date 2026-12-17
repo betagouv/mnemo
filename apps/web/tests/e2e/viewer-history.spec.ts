@@ -69,7 +69,7 @@ test("undoes and redoes display changes from the tool rail and the keyboard", as
       .click();
     const search = page
       .getByRole("complementary", { name: "Filtres IFC" })
-      .getByPlaceholder("Ajouter une sélection…")
+      .getByPlaceholder("Aucun niveau")
       .first();
     await search.fill("mur");
     await search.press("Control+z");

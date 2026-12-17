@@ -27,6 +27,71 @@
 .editorHeading {
   margin-top: -0.25rem;
 }
+.tabs {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  overflow-y: auto;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* DSFR sizes the tabs once from the open panel: let them follow their content
+   and fill the panel instead. */
+.tabs :global(.fr-tabs) {
+  flex: 1 0 auto;
+  align-content: flex-start;
+  height: auto;
+  overflow: visible;
+}
+.tabs :global(.fr-tabs__panel:not(.fr-tabs__panel--selected)) {
+  display: none;
+}
+.tabHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.tabHeading :global(.fr-btn) {
+  flex: none;
+}
+/* The custom filters tab shows its icon alone. */
+.tabs :global(.fr-tabs__tab[class*="fr-icon-"]::before) {
+  margin-right: 0;
+}
+.tabs :global(.fr-tabs__tab) {
+  position: relative;
+}
+.activeDot {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--background-action-high-blue-france);
+}
+.tabs :global(.fr-tabs__panel) {
+  padding: 0.75rem;
+}
+.preset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.criterion {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.criterion :global(.fr-fieldset),
+.criterion :global(.fr-fieldset__element) {
+  margin: 0;
+  padding: 0;
+}
 .editorFooter {
   display: flex;
   flex-wrap: wrap;
@@ -125,24 +190,11 @@
   justify-content: center;
   width: 100%;
 }
-.workspaceHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-}
 .workspace {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  min-height: 0;
   min-width: 0;
-  overflow-y: auto;
-  margin: 0;
-  padding: 0 1rem 1rem;
-  border: 0;
 }
 .group {
   flex: none;
@@ -223,8 +275,7 @@
   width: 100%;
   white-space: nowrap;
 }
-.groupName,
-.context {
+.groupName {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -232,22 +283,23 @@
   padding: 0.5rem;
   border: 1px solid var(--border-default-grey);
 }
-.groupName :global(.fr-input-group),
-.context :global(.fr-range-group) {
+.groupName :global(.fr-input-group) {
   margin: 0;
-}
-.context h3 {
-  margin: 0;
-  font-size: 0.875rem;
 }
 .saveBar {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
   flex: none;
-  padding: 0.75rem 1rem;
+  padding: 0.5rem 1rem;
   border-top: 1px solid var(--border-default-grey);
 }
+.saveBar > :global(.fr-alert) {
+  flex: 0 0 100%;
+}
 .saveBar > :global(.fr-btn) {
-  align-self: flex-end;
+  flex: none;
+  margin-left: auto;
 }

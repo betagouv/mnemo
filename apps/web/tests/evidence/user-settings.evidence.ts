@@ -43,7 +43,7 @@ test("réglages utilisateur", async ({ page, demoProject, evidence }) => {
       .click();
   for (const [label, style, name] of [
     ["Noir et blanc", "grayscale", "rendu-noir-et-blanc"],
-    ["Ensoleillé", "realistic", "rendu-ensoleille"],
+    ["Ombré", "realistic", "rendu-ombre"],
   ] as const) {
     await choose(label);
     await expect(canvas).toHaveAttribute("data-render-style", style);

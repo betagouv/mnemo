@@ -30,7 +30,7 @@ function group(assetIds = ["a"]): BimFilterGroup {
   };
 }
 function settings(groups: BimFilterGroup[]): BimFilterSettings {
-  return { groups, showContext: true, contextOpacity: 0.18 };
+  return { groups };
 }
 function source() {
   return {
@@ -79,6 +79,26 @@ describe("project BIM filter composition", () => {
     expect([...plan.hiddenIds!]).toEqual([102]);
     expect([...plan.colors!]).toEqual([{ ids: [101], color: [1, 0, 0, 1] }]);
     expect(plan.label).toBe("3 filtres actifs");
+  });
+  it("applies the tabs before the filtered views and counts them", () => {
+    const noSelection = { storeyNames: [], assetIds: [], ifcClasses: [] };
+    const plan = buildBimFilterPlan(
+      {
+        groups: [],
+        presets: {
+          isolate: { ...noSelection, assetIds: ["a"] },
+          color: noSelection,
+          hide: { ...noSelection, assetIds: ["b"] },
+        },
+      },
+      models,
+      source(),
+      {},
+    );
+    // Isolating in one model leaves nothing of the others.
+    expect([...plan.focusIds!]).toEqual([1, 2]);
+    expect([...plan.hiddenIds!]).toEqual([101, 102]);
+    expect(plan.label).toBe("2 filtres actifs");
   });
   it("binds identical storey ids to their respective models", () => {
     const current = group(["a", "b"]);

@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-export const MIN_ISOLATION_CONTEXT_OPACITY = 0.01;
-export const DEFAULT_ISOLATION_CONTEXT_OPACITY = MIN_ISOLATION_CONTEXT_OPACITY;
-
 export const bimFilterQuerySchema = z.object({
   ifcClasses: z.array(z.string().regex(/^Ifc[A-Za-z0-9]{1,80}$/)).max(200),
   storeys: z
@@ -14,18 +11,14 @@ export const bimFilterQuerySchema = z.object({
     )
     .max(500),
 });
-export const bimFilterRuleSchema = z
-  .object({
-    id: z.uuid(),
-    enabled: z.boolean(),
-    action: z.enum(["isolate", "hide", "color"]),
-    query: bimFilterQuerySchema,
-    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  })
-  .refine(
-    (rule) => !rule.enabled || hasBimFilterCriteria(rule.query),
-    "Choisissez au moins une classe ou un niveau pour activer le filtre.",
-  );
+/** A rule without class or storey applies to every element of the targeted models. */
+export const bimFilterRuleSchema = z.object({
+  id: z.uuid(),
+  enabled: z.boolean(),
+  action: z.enum(["isolate", "hide", "color"]),
+  query: bimFilterQuerySchema,
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+});
 export const bimFilterGroupSchema = z
   .object({
     id: z.uuid(),
@@ -43,7 +36,7 @@ export const bimFilterGroupSchema = z
     if (group.enabled && !group.assetIds.length)
       context.addIssue({
         code: "custom",
-        message: "Choisissez une maquette pour activer le groupe.",
+        message: "Choisissez une maquette pour activer la vue filtrée.",
       });
     if (
       group.rules.some((rule) =>
@@ -57,11 +50,28 @@ export const bimFilterGroupSchema = z
         message: "Chaque niveau doit appartenir à une maquette ciblée.",
       });
   });
+/**
+ * The values ticked in a preset; storeys go by name to hold for every model.
+ * An `all…` flag takes every value of the models loaded at that moment.
+ */
+export const bimFilterSelectionSchema = z.object({
+  allStoreys: z.boolean().optional(),
+  allAssets: z.boolean().optional(),
+  allClasses: z.boolean().optional(),
+  storeyNames: z.array(z.string().min(1).max(255)).max(500),
+  assetIds: z.array(z.uuid()).max(500),
+  ifcClasses: z.array(z.string().regex(/^Ifc[A-Za-z0-9]{1,80}$/)).max(200),
+});
+/** One selection per action, computed from the loaded models, never stored as rules. */
+export const bimFilterPresetsSchema = z.object({
+  isolate: bimFilterSelectionSchema,
+  color: bimFilterSelectionSchema,
+  hide: bimFilterSelectionSchema,
+});
 export const bimFilterSettingsSchema = z
   .object({
     groups: z.array(bimFilterGroupSchema),
-    showContext: z.boolean(),
-    contextOpacity: z.number().min(MIN_ISOLATION_CONTEXT_OPACITY).max(0.5),
+    presets: bimFilterPresetsSchema.optional(),
   })
   .superRefine(({ groups }, context) => {
     const ids = [
@@ -81,6 +91,9 @@ export const saveBimFiltersSchema = z.object({
 });
 export type BimFilterQuery = z.infer<typeof bimFilterQuerySchema>;
 export type BimFilterRule = z.infer<typeof bimFilterRuleSchema>;
+export type BimFilterSelection = z.infer<typeof bimFilterSelectionSchema>;
+export type BimFilterPresets = z.infer<typeof bimFilterPresetsSchema>;
+export type BimFilterPresetAction = keyof BimFilterPresets;
 export type BimFilterGroup = z.infer<typeof bimFilterGroupSchema>;
 export type BimFilterSettings = z.infer<typeof bimFilterSettingsSchema>;
 export type SaveBimFiltersInput = z.infer<typeof saveBimFiltersSchema>;
@@ -108,7 +121,10 @@ export function retargetBimFilterGroup(
       return {
         ...rule,
         query,
-        enabled: rule.enabled && hasBimFilterCriteria(query),
+        // A rule that loses its last storey must not start matching everything.
+        enabled:
+          rule.enabled &&
+          (hasBimFilterCriteria(query) || !hasBimFilterCriteria(rule.query)),
       };
     }),
   };
@@ -118,8 +134,17 @@ export function removeBimFilterAsset(
   settings: BimFilterSettings,
   assetId: string,
 ): BimFilterSettings {
+  const withoutAsset = (selection: BimFilterSelection) => ({
+    ...selection,
+    assetIds: selection.assetIds.filter((id) => id !== assetId),
+  });
   return {
     ...settings,
+    presets: settings.presets && {
+      isolate: withoutAsset(settings.presets.isolate),
+      color: withoutAsset(settings.presets.color),
+      hide: withoutAsset(settings.presets.hide),
+    },
     groups: settings.groups.map((group) =>
       retargetBimFilterGroup(
         group,

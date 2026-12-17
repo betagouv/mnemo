@@ -69,8 +69,8 @@ export function ViewerToolBar({
       role="group"
     >
       <span id={filterCountId} className="fr-sr-only">
-        {activeFilterGroupCount} groupe{activeFilterGroupCount > 1 ? "s" : ""}{" "}
-        de filtres actif{activeFilterGroupCount > 1 ? "s" : ""}
+        {activeFilterGroupCount} filtre{activeFilterGroupCount > 1 ? "s" : ""}{" "}
+        actif{activeFilterGroupCount > 1 ? "s" : ""}
       </span>
       <ul className={styles.list}>
         <HistoryButton

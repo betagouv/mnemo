@@ -85,10 +85,10 @@ describe("render style", () => {
     expect(renderStyleFilter("realistic")).toBe("none");
   });
 
-  it("fills the solid cut surfaces with one dark tone, without a pattern", () => {
+  it("fills the solid cut surfaces in black, without a pattern", () => {
     expect(sectionCapStyleOptions("solid")).toEqual({
       pattern: "solid",
-      fillColor: [0.2, 0.2, 0.22, 1],
+      fillColor: [0, 0, 0, 1],
     });
   });
 

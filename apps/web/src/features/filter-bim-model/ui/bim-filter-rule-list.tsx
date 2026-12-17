@@ -2,7 +2,6 @@
 
 import Button from "@codegouvfr/react-dsfr/Button";
 import Checkbox from "@codegouvfr/react-dsfr/Checkbox";
-import { hasBimFilterCriteria } from "@mnemo/contracts/bim-filters";
 import type { BimFilterModel } from "../model/bim-filter-model";
 import {
   bimFilterActionLabels,
@@ -61,7 +60,6 @@ export function BimFilterRuleList({
                   ),
                   nativeInputProps: {
                     checked: rule.enabled,
-                    disabled: !hasBimFilterCriteria(rule.query),
                     "aria-label": label,
                     onChange: () => onToggle(rule.id),
                   },
