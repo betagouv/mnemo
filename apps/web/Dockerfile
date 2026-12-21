@@ -1,9 +1,9 @@
-FROM node:22-bookworm-slim AS base
+FROM node:26.15.1-bookworm-slim AS base
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+RUN npm install --global pnpm@10.32.1
 
 FROM base AS pruner
 WORKDIR /workspace
@@ -22,7 +22,7 @@ COPY tsconfig.base.json ./tsconfig.base.json
 RUN pnpm --filter @mnemo/web build
 RUN pnpm --filter @mnemo/processing-worker build
 
-FROM node:22-bookworm-slim AS untwine-converter
+FROM node:26.15.1-bookworm-slim AS untwine-converter
 WORKDIR /app
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates curl bzip2 \
@@ -31,7 +31,7 @@ COPY infrastructure/scalingo-copc/scripts/install-untwine.sh scripts/install-unt
 COPY infrastructure/scalingo-copc/scripts/untwine scripts/untwine
 RUN bash scripts/install-untwine.sh
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:26.15.1-bookworm-slim AS runtime
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0

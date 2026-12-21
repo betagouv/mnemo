@@ -1,8 +1,8 @@
-FROM node:22-bookworm-slim AS base
+FROM node:26.15.1-bookworm-slim AS base
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+RUN npm install --global pnpm@10.32.1
 
 FROM base AS pruner
 WORKDIR /workspace
@@ -20,7 +20,7 @@ COPY --from=pruner /workspace/out/full/ ./
 COPY tsconfig.base.json ./tsconfig.base.json
 RUN pnpm --filter @mnemo/processing-worker build
 
-FROM node:22-bookworm-slim AS untwine-converter
+FROM node:26.15.1-bookworm-slim AS untwine-converter
 WORKDIR /app
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates curl bzip2 \
@@ -29,14 +29,14 @@ COPY infrastructure/scalingo-copc/scripts/install-untwine.sh scripts/install-unt
 COPY infrastructure/scalingo-copc/scripts/untwine scripts/untwine
 RUN bash scripts/install-untwine.sh
 
-FROM node:22-bookworm-slim AS ifc-server
+FROM node:26.15.1-bookworm-slim AS ifc-server
 # The same pinned, checksum-verified binary as mnemo-ifc-rust (ADR 0024).
 WORKDIR /server
 COPY infrastructure/scalingo-ifc-rust/ifc-lite-server.json ./
 COPY infrastructure/scalingo-ifc-rust/scripts/install-server.mjs ./scripts/
 RUN node scripts/install-server.mjs
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:26.15.1-bookworm-slim AS runtime
 ENV NODE_ENV=production
 ENV UNTWINE_PATH=/opt/untwine/bin/untwine
 ENV IFC_SERVER_BINARY=/opt/ifc-lite/ifc-lite-server

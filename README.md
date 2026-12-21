@@ -23,7 +23,7 @@ The first protected Scalingo staging deployment is described in the
 
 ## Local development
 
-Prerequisites: Node.js 22+, pnpm 10+, and Docker Compose.
+Prerequisites: Node.js 26.15.1, pnpm 10.32.1, and Docker Compose.
 
 ```bash
 cp .env.local.example .env.local
