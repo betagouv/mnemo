@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS downloader
+FROM node:26.15.1-bookworm-slim AS downloader
 
 # The same pinned, checksum-verified binary as Scalingo (ADR 0024).
 WORKDIR /server
@@ -6,7 +6,7 @@ COPY infrastructure/scalingo-ifc-rust/ifc-lite-server.json ./
 COPY infrastructure/scalingo-ifc-rust/scripts/install-server.mjs ./scripts/
 RUN node scripts/install-server.mjs && cp bin/ifc-lite-server /ifc-lite-server
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:26.15.1-bookworm-slim AS runtime
 
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates curl \
