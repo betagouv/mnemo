@@ -56,6 +56,32 @@ describe("user settings", () => {
     ).toBe("solid");
   });
 
+  it("keeps a barely visible isolation context unless a stored document says otherwise", () => {
+    expect(storedUserSettingsSchema.parse({})).toMatchObject({
+      isolationContext: true,
+      isolationContextOpacity: 0.01,
+    });
+    expect(
+      storedUserSettingsSchema.parse({
+        isolationContext: false,
+        isolationContextOpacity: 0.24,
+      }),
+    ).toMatchObject({ isolationContext: false, isolationContextOpacity: 0.24 });
+  });
+
+  it("reads an isolation context opacity out of range as the default", () => {
+    expect(
+      storedUserSettingsSchema.parse({ isolationContextOpacity: 0.9 })
+        .isolationContextOpacity,
+    ).toBe(0.01);
+    expect(
+      userSettingsSchema.safeParse({
+        ...defaultUserSettings,
+        isolationContextOpacity: 0.009,
+      }).success,
+    ).toBe(false);
+  });
+
   it("hides the openings and shows the rooms unless a stored document says otherwise", () => {
     expect(storedUserSettingsSchema.parse({})).toMatchObject({
       hideOpenings: true,

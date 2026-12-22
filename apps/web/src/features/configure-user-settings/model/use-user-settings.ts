@@ -1,7 +1,7 @@
 "use client";
 
 import type { UserSettings } from "@mnemo/contracts/user-settings";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { saveUserSettings } from "@/server/user-settings/actions";
 import type { UserSettingsViewer } from "./viewer-target";
 
@@ -27,13 +27,31 @@ export function useUserSettings(
     getViewer()?.applyUserSettings(settings);
   }, [getViewer, settings]);
 
+  const latest = useRef(initial);
+  const saving = useRef(false);
+
+  /** Saves the latest settings; a slider sends many changes, only the last one waits. */
+  const saveLatest = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    let sent: UserSettings;
+    let failure: string | null;
+    do {
+      sent = latest.current;
+      const result = await saveUserSettings(sent).catch(() => ({
+        error: saveFailure,
+      }));
+      failure = result.error ?? null;
+    } while (latest.current !== sent);
+    saving.current = false;
+    setError(failure);
+  };
+
   const change = (next: UserSettings) => {
+    latest.current = next;
     setSettings(next);
     setError(null);
-    // Next.js runs Server Actions one after the other: the last change is saved last.
-    void saveUserSettings(next)
-      .catch(() => ({ error: saveFailure }))
-      .then((result) => setError(result.error ?? null));
+    void saveLatest();
   };
 
   return { settings, error, change };

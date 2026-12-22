@@ -17,14 +17,14 @@ export function BimFilterGroupName({
   return (
     <form
       className={styles.groupName}
-      aria-label={initial ? "Renommer le groupe" : "Nouveau groupe"}
+      aria-label={initial ? "Renommer la vue filtrée" : "Nouvelle vue filtrée"}
       onSubmit={(event) => {
         event.preventDefault();
         if (name.trim()) onSave(name.trim());
       }}
     >
       <Input
-        label="Nom du groupe"
+        label="Nom de la vue filtrée"
         nativeInputProps={{
           autoFocus: true,
           maxLength: 80,
@@ -42,7 +42,7 @@ export function BimFilterGroupName({
           Annuler
         </Button>
         <Button type="submit" size="small" disabled={!name.trim()}>
-          {initial ? "Renommer" : "Créer le groupe"}
+          {initial ? "Renommer" : "Créer la vue filtrée"}
         </Button>
       </div>
     </form>

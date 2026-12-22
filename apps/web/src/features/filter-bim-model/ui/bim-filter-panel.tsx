@@ -1,15 +1,17 @@
 "use client";
 import { useEffect, useMemo, type Ref } from "react";
 import type { IfcViewerSnapshot } from "@mnemo/ifc-viewer-adapter";
-import type { SavedBimFilters } from "@mnemo/contracts/bim-filters";
+import type {
+  BimFilterSettings,
+  SavedBimFilters,
+} from "@mnemo/contracts/bim-filters";
 import type { BimFilterViewer } from "../model/viewer-target";
-import {
-  countActiveBimFilterGroups,
-  createBimFilterSettings,
-} from "../model/bim-filter-groups";
+import { countActiveBimFilterGroups } from "../model/bim-filter-groups";
 import { useSavedBimFilters } from "../model/use-saved-bim-filters";
 import { BimFilters } from "./bim-filters";
 import type { BimFilterControls } from "../model/bim-filter-controls";
+
+const noBimFilters: BimFilterSettings = { groups: [] };
 
 export function BimFilterPanel({
   snapshot,
@@ -49,10 +51,8 @@ export function BimFilterPanel({
         (model.phase === "ready" || model.phase === "error"),
     ),
   );
-  const defaults = useMemo(
-    () => (settled ? createBimFilterSettings(models) : null),
-    [settled, models],
-  );
+  // A project starts without filtered views; the tabs work on the loaded models.
+  const defaults = settled ? noBimFilters : null;
   const settings = persistence.draft ?? persistence.saved?.settings ?? defaults;
   const count = settings ? countActiveBimFilterGroups(settings) : 0;
   useEffect(() => {

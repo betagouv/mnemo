@@ -3,15 +3,16 @@
 import { useId, useMemo, useState } from "react";
 import Button from "@codegouvfr/react-dsfr/Button";
 import { SegmentedControl } from "@codegouvfr/react-dsfr/SegmentedControl";
-import { hasBimFilterCriteria } from "@mnemo/contracts/bim-filters";
 import {
   queryForBimFilterModel,
   type BimFilterModel,
 } from "../model/bim-filter-model";
-import { MultiSelect } from "@/shared/ui/multi-select";
 import type { BimFilterDraft } from "../model/bim-filter-rules";
 import type { BimFilterViewer } from "../model/viewer-target";
+import { BimFilterCriterion } from "./bim-filter-criterion";
 import styles from "./bim-filter-panel.module.css";
+
+const noRestriction: string[] = [];
 
 export function BimFilterEditor({
   models,
@@ -69,14 +70,13 @@ export function BimFilterEditor({
     const query = queryForBimFilterModel(draft.query, model.assetId);
     return count + (query ? (viewer?.countBim(query, model.assetId) ?? 0) : 0);
   }, 0);
-  const hasCriteria = hasBimFilterCriteria(draft.query);
   return (
     <form
       className={styles.editor}
       aria-label={editing ? "Modifier un filtre" : "Ajouter un filtre"}
       onSubmit={(event) => {
         event.preventDefault();
-        if (hasCriteria && matches > 0) onSave(draft);
+        if (matches > 0) onSave(draft);
       }}
     >
       <div className={styles.editorHeading}>
@@ -90,26 +90,27 @@ export function BimFilterEditor({
           onClick={onCancel}
         />
       </div>
-      <MultiSelect
+      <BimFilterCriterion
         label="Classes IFC"
-        showSelectedChips
+        allLabel="Toutes les classes"
+        allValue={noRestriction}
+        placeholder="Choisir des classes"
         autoFocus={autoFocus}
         options={classes}
-        value={Array.from(draft.query.ifcClasses ?? [])}
-        placeholder="Toutes les classes"
+        value={draft.query.ifcClasses}
         onChange={(ifcClasses) =>
           setDraft({ ...draft, query: { ...draft.query, ifcClasses } })
         }
       />
-      <MultiSelect
+      <BimFilterCriterion
         label="Niveaux"
-        showSelectedChips
+        allLabel="Tous les niveaux"
+        allValue={noRestriction}
+        placeholder="Choisir des niveaux"
         options={levels}
         value={draft.query.storeys.map(
           (level) => `${level.assetId}:${level.storeyId}`,
         )}
-        placeholder="Tous les niveaux"
-        disabled={!levels.length}
         onChange={(values) =>
           setDraft({
             ...draft,
@@ -144,7 +145,7 @@ export function BimFilterEditor({
             },
           },
           {
-            label: "Coloriser",
+            label: "Colorier",
             nativeInputProps: {
               checked: draft.action === "color",
               onChange: () => setDraft({ ...draft, action: "color" }),
@@ -168,15 +169,9 @@ export function BimFilterEditor({
       ) : null}
       <div className={styles.editorFooter}>
         <span className={styles.hint} role="status">
-          {hasCriteria
-            ? `${matches.toLocaleString("fr-FR")} élément${matches > 1 ? "s" : ""}`
-            : "Choisir une classe ou un niveau"}
+          {`${matches.toLocaleString("fr-FR")} élément${matches > 1 ? "s" : ""}`}
         </span>
-        <Button
-          size="small"
-          type="submit"
-          disabled={!hasCriteria || matches === 0}
-        >
+        <Button size="small" type="submit" disabled={matches === 0}>
           {editing ? "Enregistrer" : "Ajouter le filtre"}
         </Button>
       </div>

@@ -5,6 +5,7 @@ import Alert from "@codegouvfr/react-dsfr/Alert";
 import type { UserSettingsControls } from "../model/use-user-settings";
 import { DisplaySettings } from "./display-settings";
 import { HiddenElementSettings } from "./hidden-element-settings";
+import { IsolationContextSettings } from "./isolation-context-settings";
 
 /** One accordion per family of settings. */
 export function UserSettingsPanel({
@@ -32,6 +33,9 @@ export function UserSettingsPanel({
         </Accordion>
         <Accordion label="Éléments masqués">
           <HiddenElementSettings controls={controls} />
+        </Accordion>
+        <Accordion label="Contexte d’isolement">
+          <IsolationContextSettings controls={controls} />
         </Accordion>
       </div>
     </div>
